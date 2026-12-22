@@ -556,7 +556,11 @@ async function changing(target, work) {
 function change(key, value, row) {
   return changing(row, async () => {
     status(T => T.ui.changing);
-    await api('/api/set', { key, value });
+    const { refused } = await api('/api/set', { key, value });
+    if (refused?.length) {  // show what the TV has instead
+      await show();
+      return status(T => T.ui.refused + refused.map(labelName).join(', '), true);
+    }
     values[key] = key === 'backlight' ? +value : value;
     // Each picture mode keeps its own value for every setting, so after a mode change read them all again.
     if (key === 'pictureMode') await show(); else { renderNow(); renderAdvice(); }
@@ -569,7 +573,7 @@ for (const [id, path, text] of [['apply', 'apply', 'applied'], ['undo', 'undo', 
     status(T => T.ui.changing);
     const res = await api('/api/recommend/' + path, {});
     await show();
-    status(T => T.ui[text] + refusedNames(T, res.refused));
+    status(T => T.ui[text] + refusedNames(T, res.refused), !!res.refused?.length);
   });
 
 function selectRow(key, options, current) {
@@ -595,7 +599,7 @@ function switchRow(key, current) {
   const inp = el('input', { type:'checkbox', role:'switch', checked: current === 'on', ariaLabel: labelName(key) });
   inp.onchange = async () => {
     await change(key, inp.checked ? 'on' : 'off', row);
-    inp.checked = values[key] === 'on';  // a failed change leaves the switch where the TV is
+    if (values) inp.checked = values[key] === 'on';  // a failed change leaves the switch where the TV is
   };
   row.append(el('label', { className:'switch' }, inp, el('span')));
   return withInfo(row, key);

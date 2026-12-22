@@ -10,10 +10,11 @@ class UndoLog:
     def __init__(self, path, now=time.time):
         self._path, self._now = path, now
         self._lock = threading.RLock()
-        self._slots = {}  # "hdmi3/filmMaker" -> {"at": time, "before": {setting: value}}
+        self._slots = {}  # "hdmi3/filmMaker" -> {"at": time, "before": {setting: value}, "wrote": {setting: value}}
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
-            self._slots = {k: {"at": float(v["at"]), "before": dict(v["before"])} for k, v in data.items()}
+            self._slots = {k: {"at": float(v["at"]), "before": dict(v["before"]), "wrote": dict(v.get("wrote", {}))}
+                           for k, v in data.items()}
         except (OSError, ValueError, AttributeError, TypeError, KeyError):
             pass  # missing or damaged: nothing to undo
 
@@ -27,9 +28,16 @@ class UndoLog:
     def _fresh(self, slot):
         return self._now() - slot["at"] < UNDO_SECONDS
 
-    def keep(self, key, before):
+    def keep(self, key, before, wrote):
+        """Adds to what an earlier apply kept. A setting that still has the value written then keeps its first "before";
+        one that was moved since, with the remote for example, goes back to where it was moved."""
         with self._lock:
-            self._slots[key] = {"at": self._now(), "before": dict(before)}
+            old = self._slots.get(key)
+            if not old or not self._fresh(old):
+                old = {"before": {}, "wrote": {}}
+            first = {k: v for k, v in old["before"].items()
+                     if k not in before or str(before[k]) == str(old["wrote"].get(k, before[k]))}
+            self._slots[key] = {"at": self._now(), "before": {**before, **first}, "wrote": {**old["wrote"], **wrote}}
             self._save()
 
     def values(self, key):
@@ -43,7 +51,10 @@ class UndoLog:
             if self._slots.get(key, {}).get("before", {}).pop(setting, None) is not None:
                 self._save()
 
-    def forget(self, key):
+    def restored(self, key, refused=()):
+        """Forgets what was put back; what the TV refused stays, to be tried again."""
         with self._lock:
-            if self._slots.pop(key, None):
+            if key in self._slots:
+                before = self._slots[key]["before"]
+                self._slots[key]["before"] = {k: v for k, v in before.items() if k in refused}
                 self._save()
