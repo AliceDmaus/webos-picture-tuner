@@ -25,7 +25,8 @@ class ConfigTest(unittest.TestCase):
 
     def test_file_and_environment(self):
         config.save(ip="192.0.2.5", mac="AA-BB-CC-00-11-22")
-        self.assertEqual(config.load(), {"ip": "192.0.2.5", "mac": "aa:bb:cc:00:11:22", "port": 8080, "hosts": []})
+        self.assertEqual(config.load(), {"ip": "192.0.2.5", "mac": "aa:bb:cc:00:11:22", "port": 8080, "hosts": [],
+                                         "model": None})
         with mock.patch.dict(os.environ, {"TV_IP": "192.0.2.6", "PORT": "9000"}):
             self.assertEqual((config.load()["ip"], config.load()["port"]), ("192.0.2.6", 9000))
 

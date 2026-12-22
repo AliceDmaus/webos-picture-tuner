@@ -1,5 +1,7 @@
 services:
   tuner:
+    image: ghcr.io/chekushkin/webos-picture-tuner:latest
+    # To build it yourself from this folder: docker compose build
     build: .
     # Finding the TV and turning it on use broadcasts, which do not leave Docker's own network.
     network_mode: host

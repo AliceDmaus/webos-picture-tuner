@@ -1,0 +1,197 @@
+{
+  "about": [
+    "Recommended picture settings for LG OLED TVs, 2019-2026. AGENTS.md says how to change this file.",
+    "years: what the guides of that year agree on. A year may start from another one ('like') and change some values.",
+    "models: only what a model's own guide says differently. null removes a value.",
+    "Where a model's guide is silent, the value is the one from the C series of its year."
+  ],
+  "blocks": {
+    "no processing": {
+      "truMotionMode": "off", "noiseReduction": "off", "mpegNoiseReduction": "off",
+      "smoothGradation": "off", "superResolution": "off"
+    },
+    "steady picture": { "dynamicContrast": "off", "energySaving": "off", "motionEyeCare": "off" },
+    "accurate": { "brightness": 50, "color": 50, "tint": 0, "sharpness": 0, "colorTemperature": -50 },
+    "sdr film": { "contrast": 85, "peakBrightness": "off", "colorGamut": "auto", "realCinema": "on" },
+    "hdr": { "backlight": 100, "contrast": 100, "peakBrightness": "high", "colorGamut": "auto" },
+    "dolby film": { "backlight": 100, "contrast": 100, "realCinema": "on" },
+    "older": { "truMotionMode": "off", "energySaving": "off", "sharpness": 0, "colorTemperature": -50 },
+    "older game": { "truMotionMode": "off", "energySaving": "off", "superResolution": "off", "colorTemperature": -50 }
+  },
+  "years": {
+    "2019": {
+      "like": "2020",
+      "sources": ["cura"],
+      "without": ["filmMaker", "hdrFilmMaker"],
+      "options": {
+        "colorGamut": ["auto", "extended", "srgb"],
+        "truMotionMode": ["off", "clear", "smooth", "user"]
+      }
+    },
+    "2020": {
+      "sources": ["cura"],
+      "options": { "colorGamut": ["auto", "extended", "srgb"] },
+      "modes": {
+        "filmMaker, expert1, expert2": { "use": ["older"] },
+        "game": { "use": ["older game"] },
+        "hdrFilmMaker, hdrCinema, dolbyHdrCinema, dolbyHdrCinemaBright": { "use": ["older"], "set": { "backlight": 100 } },
+        "hdrGame": { "use": ["older game"], "set": { "backlight": 100, "hdrDynamicToneMapping": "HGIG" } },
+        "normal, vivid, hdrStandard, hdrVivid, dolbyHdrStandard, dolbyHdrVivid": { "set": { "truMotionMode": "off" } }
+      }
+    },
+    "2021": {
+      "like": "2020",
+      "sources": ["c1", "cura"],
+      "options": { "colorGamut": ["auto", "extended", "wide", "native"] },
+      "change": {
+        "filmMaker, expert1, expert2": {
+          "contrast": 85, "brightness": 50, "gamma": "medium", "colorGamut": "auto", "dynamicContrast": "off"
+        }
+      }
+    },
+    "2022": {
+      "sources": ["c2"],
+      "modes": {
+        "filmMaker, expert2": { "use": ["no processing", "steady picture", "accurate", "sdr film"], "set": { "gamma": "high2" } },
+        "expert1": { "use": ["no processing", "steady picture", "accurate", "sdr film"], "set": { "gamma": "medium" } },
+        "game": { "use": ["no processing", "steady picture", "accurate"], "set": { "contrast": 85, "gamma": "medium" } },
+        "hdrFilmMaker, hdrCinema": {
+          "use": ["no processing", "steady picture", "accurate", "hdr"],
+          "set": { "hdrDynamicToneMapping": "off", "realCinema": "on" }
+        },
+        "hdrGame": {
+          "use": ["no processing", "steady picture", "accurate", "hdr"],
+          "set": { "hdrDynamicToneMapping": "HGIG" }
+        },
+        "dolbyHdrCinema, dolbyHdrCinemaBright": { "use": ["no processing", "steady picture", "accurate", "dolby film"] },
+        "normal, vivid, hdrStandard, hdrVivid, dolbyHdrStandard, dolbyHdrVivid": { "use": ["no processing"] }
+      }
+    },
+    "2023": { "like": "2022", "sources": ["c3"] },
+    "2024": { "like": "2023", "sources": ["c4"], "change": { "expert1": { "peakBrightness": "high" } } },
+    "2025": {
+      "like": "2024",
+      "sources": ["c5"],
+      "change": {
+        "filmMaker, expert1, expert2, game, hdrFilmMaker, hdrCinema, hdrGame, dolbyHdrCinema, dolbyHdrCinemaBright": {
+          "colorTemperature": -40
+        }
+      }
+    },
+    "2026": {
+      "like": "2025",
+      "sources": ["c6", "w6"],
+      "change": {
+        "filmMaker, expert1, expert2": { "contrast": 95, "gamma": "medium", "peakBrightness": "off" },
+        "game": { "contrast": 95 }
+      }
+    }
+  },
+  "models": {
+    "B9": { "year": 2019 },
+    "C9": { "year": 2019 },
+    "E9": { "year": 2019 },
+    "W9": { "year": 2019 },
+    "Z9": { "year": 2019 },
+    "BX": { "year": 2020 },
+    "CX": { "year": 2020 },
+    "GX": { "year": 2020 },
+    "WX": { "year": 2020 },
+    "ZX": { "year": 2020 },
+    "A1": { "year": 2021, "source": "a1" },
+    "B1": { "year": 2021, "source": "b1" },
+    "C1": { "year": 2021 },
+    "G1": { "year": 2021, "source": "g1" },
+    "R1": { "year": 2021 },
+    "Z1": { "year": 2021 },
+    "A2": {
+      "year": 2022, "source": "a2",
+      "change": {
+        "filmMaker, expert2": { "gamma": "medium" },
+        "filmMaker, expert1, expert2": { "peakBrightness": "high" }
+      }
+    },
+    "B2": {
+      "year": 2022, "source": "b2",
+      "change": {
+        "filmMaker, expert2": { "gamma": "high1" },
+        "dolbyHdrCinema, dolbyHdrCinemaBright": { "peakBrightness": "high" }
+      }
+    },
+    "C2": { "year": 2022 },
+    "G2": { "year": 2022, "source": "g2" },
+    "Z2": { "year": 2022, "source": "z2", "change": { "filmMaker, expert2": { "gamma": "high1" } } },
+    "Flex": { "year": 2022, "code": "LX" },
+    "A3": { "year": 2023 },
+    "B3": { "year": 2023, "source": "b3", "change": { "expert1": { "peakBrightness": "high" } } },
+    "C3": { "year": 2023 },
+    "G3": {
+      "year": 2023, "source": "g3",
+      "change": {
+        "expert1": { "peakBrightness": "high" },
+        "dolbyHdrCinema, dolbyHdrCinemaBright": { "peakBrightness": "high" }
+      }
+    },
+    "M3": { "year": 2023, "source": "m3" },
+    "Z3": { "year": 2023 },
+    "B4": {
+      "year": 2024, "source": "b4",
+      "note": "Its guide says sharpness 16 where every other one says 0, so sharpness is left out.",
+      "change": {
+        "filmMaker, expert2": { "peakBrightness": "high" },
+        "filmMaker, expert1, expert2, game, hdrFilmMaker, hdrCinema, hdrGame, dolbyHdrCinema, dolbyHdrCinemaBright": {
+          "sharpness": null
+        }
+      }
+    },
+    "C4": { "year": 2024 },
+    "G4": {
+      "year": 2024, "source": "g4",
+      "change": { "filmMaker, expert2": { "gamma": "high1", "peakBrightness": "high" } }
+    },
+    "M4": { "year": 2024, "source": "m4", "change": { "expert1": { "peakBrightness": "off" } } },
+    "T4": { "year": 2024 },
+    "B5": { "year": 2025, "source": "b5", "change": { "filmMaker, expert2": { "peakBrightness": "high" } } },
+    "C5": { "year": 2025 },
+    "G5": { "year": 2025, "source": "g5", "change": { "filmMaker, expert2": { "peakBrightness": "high" } } },
+    "M5": { "year": 2025, "source": "m5", "change": { "expert1": { "peakBrightness": null } } },
+    "B6": {
+      "year": 2026, "source": "b6",
+      "change": {
+        "filmMaker, expert2": { "gamma": "high2" },
+        "filmMaker, expert1, expert2, game, hdrFilmMaker, hdrCinema": { "contrast": null }
+      }
+    },
+    "C6": { "year": 2026 },
+    "G6": { "year": 2026, "source": "g6" },
+    "W6": { "year": 2026, "source": "w6", "change": { "filmMaker, expert2": { "gamma": "high2" } } }
+  },
+  "sources": {
+    "cura": { "name": "Cura for the Gamer: LG OLED", "url": "https://curaforthegamer.com/optimize/optimize-your-lg-oled-tv-for-gaming" },
+    "a1": { "name": "Tech Steve: LG A1", "url": "https://techstevehd.com/tv-settings/lg-a1-2021-us-picture-settings" },
+    "b1": { "name": "Tech Steve: LG B1", "url": "https://techstevehd.com/tv-settings/lg-b1-2021-us-picture-settings" },
+    "c1": { "name": "Tech Steve: LG C1", "url": "https://techstevehd.com/tv-settings/lg-c1-2021-us-picture-settings" },
+    "g1": { "name": "Tech Steve: LG G1", "url": "https://techstevehd.com/tv-settings/lg-g1-2021-us-picture-settings" },
+    "a2": { "name": "Tech Steve: LG A2", "url": "https://techstevehd.com/tv-settings/lg-a2-settings-for-every-screen-size-uk-picture-guide" },
+    "b2": { "name": "Tech Steve: LG B2", "url": "https://techstevehd.com/tv-settings/lg-b2-uk-settings-for-every-screen-size" },
+    "c2": { "name": "Tech Steve: LG C2", "url": "https://techstevehd.com/tv-settings/lg-c2-settings-for-every-screen-size-united-kingdom-guide" },
+    "g2": { "name": "Tech Steve: LG G2", "url": "https://techstevehd.com/tv-settings/lg-g2-settings-for-every-screen-size-united-kingdom-guide" },
+    "z2": { "name": "Tech Steve: LG Z2", "url": "https://techstevehd.com/tv-settings/lg-z2-settings-for-every-screen-size-uk-picture-and-gaming-guide" },
+    "b3": { "name": "Tech Steve: LG B3", "url": "https://techstevehd.com/tv-settings/lg-b3pua-picture-settings-for-every-screen-size" },
+    "c3": { "name": "Tech Steve: LG C3", "url": "https://techstevehd.com/tv-settings/lg-c3pua-picture-settings-for-every-screen-size" },
+    "g3": { "name": "Tech Steve: LG G3", "url": "https://techstevehd.com/tv-settings/lg-g3pua-picture-settings-for-every-screen-size" },
+    "m3": { "name": "Tech Steve: LG M3", "url": "https://techstevehd.com/tv-settings/lg-m3pua-settings-for-every-screen-size" },
+    "b4": { "name": "Tech Steve: LG B4", "url": "https://techstevehd.com/tv-settings/lg-b4pua-best-picture-settings-for-every-screen-size" },
+    "c4": { "name": "Tech Steve: LG C4", "url": "https://techstevehd.com/tv-settings/lg-c4pua-settings-for-every-screen-size" },
+    "g4": { "name": "Tech Steve: LG G4", "url": "https://techstevehd.com/tv-settings/lg-g4-oled-best-picture-settings-for-every-screen-size" },
+    "m4": { "name": "Tech Steve: LG M4", "url": "https://techstevehd.com/tv-settings/lg-m4-settings-for-every-verified-uae-screen-size" },
+    "b5": { "name": "Tech Steve: LG B5", "url": "https://techstevehd.com/tv-settings/lg-b5-pua-settings-for-every-screen-size" },
+    "c5": { "name": "Tech Steve: LG C5", "url": "https://techstevehd.com/tv-settings/best-lg-c5-oled-sdr-hdr-and-dolby-vision-settings-for-every-screen-size" },
+    "g5": { "name": "Tech Steve: LG G5", "url": "https://techstevehd.com/tv-settings/lg-g5-oled-settings-for-every-screen-size" },
+    "m5": { "name": "Tech Steve: LG M5", "url": "https://techstevehd.com/tv-settings/lg-m5pua-best-picture-settings-for-every-screen-size" },
+    "b6": { "name": "Tech Steve: LG B6", "url": "https://techstevehd.com/tv-settings/lg-b6-oled-settings-for-every-verified-us-screen-size" },
+    "c6": { "name": "Tech Steve: LG C6", "url": "https://techstevehd.com/tv-settings/best-lg-c6-and-c6h-oled-settings-for-sdr-hdr-dolby-vision-and-gaming" },
+    "g6": { "name": "Tech Steve: LG G6", "url": "https://techstevehd.com/tv-settings/lg-g6-settings-for-every-screen-size-2026-us-guide" },
+    "w6": { "name": "Tech Steve: LG W6", "url": "https://techstevehd.com/tv-settings/lg-w6-settings-for-every-screen-size" }
+  }
+}

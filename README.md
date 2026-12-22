@@ -8,16 +8,32 @@ is always on, and talks to the TV directly: no cloud, no account.
 
 - **What is playing now:** input, SDR / HDR / Dolby Vision, picture and sound mode, where the sound goes.
 - **All the usual picture settings,** TruMotion included, each with a short plain explanation.
-- **Advice for the current mode.** Where your value differs from [a published C2 guide][guide], the page says so in
-  small grey text. One tap applies the guide, one tap puts everything back.
+- **Advice for your model and the current mode.** Where your value differs from a published guide for your TV, the page
+  says so in small grey text. One tap applies the guide, one tap puts everything back. Covers LG OLEDs from 2019 to 2026.
 - **Your settings win.** The page never applies the guide by itself. Switching modes brings back whatever you had there.
 - **Screen off** while the sound keeps playing. Power on and off.
 - English and Russian. Add it to your home screen and it opens like an app.
 
 ## Does it work with my TV?
 
-It was made and tried on one TV: an **LG C2 (2022)** with webOS 7 (firmware 33.22.85). Other webOS TVs use the same interface and may work; settings your model
-does not have are left out. The advice is for the C2, so take it as a hint on other models. Reports are welcome.
+It was made and tried on one TV: an **LG C2 (2022)** with webOS 7 (firmware 33.22.85). Other webOS TVs use the same
+interface and should work; settings your model does not have are left out.
+
+There is advice for these OLED models:
+
+| Year | Models | How complete |
+|---|---|---|
+| 2026 | B6, C6, G6, W6 | most settings |
+| 2025 | B5, C5, G5, M5 | full |
+| 2024 | B4, C4, G4, M4, T4 | full |
+| 2023 | A3, B3, C3, G3, M3, Z3 | full |
+| 2022 | A2, B2, C2, G2, Z2, Flex | full |
+| 2021 | A1, B1, C1, G1, R1, Z1 | the main settings |
+| 2019–2020 | B9, C9, E9, W9, Z9, BX, CX, GX, WX, ZX | a few settings |
+
+The page works out the model where the TV allows it, otherwise it guesses from the year. **Check it at the bottom of the
+page** and choose yours. Only the C2 was tested on a real TV. If you have another one, please
+[tell how it went](https://github.com/Chekushkin/webos-picture-tuner/issues), also when everything works.
 
 ## Install with an AI agent
 
@@ -48,6 +64,8 @@ cd webos-picture-tuner
 docker compose run --rm tuner setup
 docker compose up -d
 ```
+
+The image is ready-made for ordinary PCs, NAS boxes and the Raspberry Pi. To update: `docker compose pull && docker compose up -d`.
 
 It needs Docker on Linux: turning the TV on uses a network broadcast, which Docker Desktop on a Mac or Windows PC does
 not pass on.
@@ -87,13 +105,17 @@ To remove everything: `sudo systemctl disable --now webos-picture-tuner`, delete
 
 ## Where the advice comes from
 
-The recommended values are from [Tech Steve's LG C2 settings guide][guide]; they are in
-[`profiles/lg-c2.json`](profiles/lg-c2.json). The guide has no values for Standard and Vivid, so there only motion
-smoothing and other processing are turned off, and colors stay as they are. OLED brightness for regular (SDR) video
-depends on your room and is never changed for you. These are starting points, not a calibration.
+All values are in one file, [`profiles/lg-oled.json`](profiles/lg-oled.json), with a link to the guide for each model.
+Most are from [Tech Steve](https://techstevehd.com/tv-settings); for 2019–2021 also from
+[Cura for the Gamer](https://curaforthegamer.com/optimize/optimize-your-lg-oled-tv-for-gaming). Where a model's own guide
+says nothing about a setting, the value is the one for the C series of the same year.
+
+Motion smoothing (TruMotion) is off in every mode: that is this project's choice. In Standard and Vivid only it and other
+processing are turned off, and colors stay as they are. OLED brightness for regular (SDR) video depends on your room and is
+never changed for you. These are starting points, not a calibration.
+
+A wrong value, or a model that is missing? Edit that file and open a pull request, with a link to where the value is from.
 
 TV control is the work of [bscpylgtv](https://github.com/chros73/bscpylgtv).
 
-This project is not affiliated with LG or Tech Steve. [MIT license](LICENSE).
-
-[guide]: https://techstevehd.com/tv-settings/lg-c2-settings-for-every-screen-size-united-kingdom-guide
+This project is not affiliated with LG or the authors of the guides. [MIT license](LICENSE).

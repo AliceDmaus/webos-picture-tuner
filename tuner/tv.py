@@ -173,7 +173,8 @@ class TV:
             if type(e).__name__ != "PyLGTVCmdError":
                 raise
             model = None
-        return {"model": model or software.get("product_name") or "LG TV",
+        return {"model": model or software.get("product_name") or "LG TV", "modelName": model,
+                "board": software.get("model_name"),
                 "firmware": f'{software.get("major_ver")}.{software.get("minor_ver")}'}
 
     async def _state(self, client):

@@ -1,29 +1,65 @@
 """What the page can ask for, on top of the TV, the advice and what can be undone."""
+import logging
 import threading
 import time
 
 from . import recommend, schema
 from .tv import Offline, input_key
 
+log = logging.getLogger("tuner")
+
+NO_MODEL = "none"   # the person's TV is not in the list: no advice
 SETTLE_SECONDS = 4  # a written setting can take a moment to show up when read back
 
 
 class App:
-    def __init__(self, tv, undo, profile, settle=SETTLE_SECONDS):
-        self.tv, self.undo, self.profile, self.settle = tv, undo, profile, settle
+    def __init__(self, tv, undo, profiles, model=None, save_model=lambda model: None, settle=SETTLE_SECONDS):
+        """model: the one the person chose earlier, or NO_MODEL; None to go by what the TV says."""
+        self.tv, self.undo, self.profiles, self.settle = tv, undo, profiles, settle
+        self.model, self._save_model = model if model in (*profiles, NO_MODEL) else None, save_model
+        self.sure = self.model is not None
+        self._asked = self.sure
         self._changing = threading.Lock()  # one change at a time: two phones must not mix up two modes
 
+    @property
+    def profile(self):
+        return self.profiles.get(self.model)
+
     def schema(self):
-        return {"picture": schema.PICTURE, "pictureModes": schema.PICTURE_MODES, "soundModes": schema.SOUND_MODES,
-                "advice": {"model": self.profile["model"], "source": self.profile["source"]}}
+        return {"soundModes": schema.SOUND_MODES,
+                "models": [{"key": k, "name": p["name"], "sources": p["sources"]} for k, p in
+                           sorted(self.profiles.items(), key=lambda kp: -kp[1]["year"])]}
+
+    def set_model(self, model):
+        if model not in (*self.profiles, NO_MODEL):
+            raise ValueError("unknown model")
+        self._save_model(model)
+        self.model, self.sure, self._asked = model, True, True
+        return {}
+
+    def _identify(self):
+        """Asks the TV once what it is. What it says is not saved: only the person's own choice is."""
+        if self._asked:
+            return
+        try:
+            model, sure = recommend.identify(self.profiles, self.tv.about())
+        except Exception as e:  # the page works without it; the next reading asks again
+            log.info("could not ask the TV for its model: %r", e)
+            return
+        if not self._asked:
+            self.model, self.sure, self._asked = model, sure, True
 
     def state(self):
         s = self.tv.state()
+        if not s["online"]:
+            return s
+        self._identify()
+        s["model"] = {"key": self.model, "sure": self.sure}
+        s["options"], s["pictureModes"] = schema.for_model(self.profile)
         picture = s.get("picture")
         if picture and s.get("now"):
             key = f'{s["now"]["key"]}/{picture.get("pictureMode")}'
-            s["advice"] = {"values": self.profile["modes"].get(picture.get("pictureMode")) or {},
-                           "undo": bool(self.undo.values(key))}
+            s["advice"] = {"values": recommend.advice(self.profile, picture), "undo": bool(self.undo.values(key))}
         return s
 
     def set(self, key, value):
@@ -74,6 +110,7 @@ class App:
         return {"applied": len(values) - len(refused), "refused": refused}
 
     def apply_advice(self):
+        self._identify()  # the page may be older than this server's start
         with self._changing:
             picture = self.tv.picture()
             diff = recommend.differences(self.profile, picture)

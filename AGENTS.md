@@ -19,7 +19,10 @@ as the TV. Linux with systemd: use `install.sh`. Docker on Linux: use `compose.y
 5. Check the result, and do not report success without it:
    - `.venv/bin/python -m tuner check` prints the model and "settings read", exit code 0.
    - `curl -s http://localhost:8080/api/state` has `"online": true`.
-6. Tell the person the address to open on the phone (`http://MACHINE_ADDRESS:8080`), that "Add to Home Screen" makes it
+6. Ask the person which model the TV is, and choose it at the bottom of the page ("TV model"), or:
+   `curl -s -H 'Content-Type: application/json' -d '{"model": "C2"}' http://localhost:8080/api/model`. The names are the
+   keys of `models` in `profiles/lg-oled.json`; `"none"` if it is not there. This changes no picture setting.
+7. Tell the person the address to open on the phone (`http://MACHINE_ADDRESS:8080`), that "Add to Home Screen" makes it
    open like an app, and that a fixed address for the TV in the router keeps it working.
 
 Do not:
@@ -32,7 +35,15 @@ Do not:
 
 - `tuner/tv.py`: the TV over one connection. `tuner/recommend.py`, `tuner/undo.py`: advice and taking it back.
   `tuner/app.py`: joins them. `tuner/server.py`: HTTP. `tuner/web/index.html`: the whole page, no build step.
-- `profiles/lg-c2.json`: recommended values. Each must come from the source it names. Do not add a value from memory.
+- `profiles/lg-oled.json`: recommended values for every model. `years` holds what the guides of a year agree on, and may
+  start from another year (`like`) with some values changed; `models` holds only what a model's own guide says differently;
+  `null` removes a value. Keys and values are the TV's own (`"gamma": "high2"` is BT.1886, `"colorTemperature": -40` is
+  Warm 40); the lists per model are in
+  [bscpylgtv's docs](https://github.com/chros73/bscpylgtv/tree/master/docs), and `tuner/schema.py` has all that are allowed.
+- To add a model: read a guide for it, add its link to `sources` and the model to `models` with what differs, run the
+  tests. Each value must come from a source the file names. Do not add a value from memory.
+- `identify` in `tuner/recommend.py` works out the model. Most TVs only tell the name of their board, which gives the
+  year: a guess, shown as one until the person chooses.
 - Never apply advice by itself. The TV does not say whether a mode was adjusted (`pictureSettingModified` is refused on
   a C2 with webOS 7), so the page cannot know what it would overwrite.
 - Every text a reader sees exists in English and Russian (`I18N` in the page).

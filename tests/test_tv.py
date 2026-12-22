@@ -75,7 +75,8 @@ class TVTest(unittest.TestCase):
         self.assertEqual((picture["truMotionMode"], picture["sharpness"]), ("off", "0"))
 
     def test_about_without_permission_to_read_the_model(self):
-        self.assertEqual(self.tv.about(), {"model": "DEMO", "firmware": "0.0"})
+        self.assertEqual(self.tv.about(), {"model": "DEMO", "modelName": None, "board": "HE_DTV_W22O_AFABATAA",
+                                           "firmware": "0.0"})
 
     def test_turn_off(self):
         self.tv.turn_off()

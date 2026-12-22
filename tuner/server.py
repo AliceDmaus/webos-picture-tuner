@@ -90,6 +90,7 @@ def make_handler(app, hosts=()):
                 return self.reply(400, {"ok": False, "error": "bad request"})
             calls = {
                 "/api/set": lambda: app.set(body.get("key"), body.get("value")),
+                "/api/model": lambda: app.set_model(body.get("model")),
                 "/api/action": lambda: app.action(body.get("action")),
                 "/api/recommend/apply": app.apply_advice,
                 "/api/recommend/undo": app.undo_advice,

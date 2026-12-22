@@ -18,12 +18,55 @@ class AppTest(unittest.TestCase):
         self.addCleanup(self.tv.close)
         self.app = self.make()
 
-    def make(self):
+    def make(self, **choice):
         undo = UndoLog(self.path, now=lambda: self.clock)
-        return App(self.tv, undo, recommend.load_profile(), settle=0.3)
+        return App(self.tv, undo, recommend.load_profiles(), settle=0.3, **choice)
 
     def differs(self):
-        return recommend.differences(self.app.profile, self.app.state()["picture"])
+        picture = self.app.state()["picture"]
+        return recommend.differences(self.app.profile, picture)
+
+    def test_the_model_is_guessed_until_chosen(self):
+        self.assertEqual(self.app.state()["model"], {"key": "C2", "sure": False})
+        saved = []
+        self.app = self.make(save_model=saved.append)
+        self.app.set_model("G5")
+        self.assertEqual((self.app.state()["model"], saved), ({"key": "G5", "sure": True}, ["G5"]))
+        self.assertEqual(self.app.state()["advice"]["values"]["colorTemperature"], "-40")
+        with self.assertRaises(ValueError):
+            self.app.set_model("C99")
+
+    def test_a_saved_model_is_not_asked_for(self):
+        self.tv.about = lambda: self.fail("asked")
+        self.app = self.make(model="B4")
+        self.assertEqual(self.app.state()["model"], {"key": "B4", "sure": True})
+
+    def test_no_model_no_advice(self):
+        self.app = self.make(model="none")
+        self.assertEqual(self.app.state()["advice"]["values"], {})
+        self.assertEqual(self.app.apply_advice()["applied"], 0)
+
+    def test_a_saved_model_that_left_the_list_is_asked_again(self):
+        self.app = self.make(model="C99")
+        self.assertEqual(self.app.state()["model"], {"key": "C2", "sure": False})
+
+    def test_the_page_works_when_the_tv_does_not_say_its_model(self):
+        real, self.tv.about = self.tv.about, lambda: 1 / 0
+        with self.assertLogs("tuner"):
+            state = self.app.state()
+        self.assertEqual(state["model"], {"key": None, "sure": False})
+        self.assertTrue(state["picture"])
+        self.tv.about = real
+        self.assertEqual(self.app.state()["model"]["key"], "C2")
+
+    def test_a_2019_tv_has_its_own_modes_and_values(self):
+        self.app = self.make(model="C9")
+        state = self.app.state()
+        self.assertNotIn("filmMaker", state["pictureModes"]["sdr"])
+        self.assertIn("clear", state["options"]["truMotionMode"][1])
+
+    def test_apply_right_after_a_restart(self):
+        self.assertGreater(self.app.apply_advice()["applied"], 0)
 
     def test_switching_a_mode_changes_no_settings(self):
         self.app.set("pictureMode", "expert1")
@@ -98,7 +141,7 @@ class AppTest(unittest.TestCase):
 
     def test_mode_without_advice(self):
         self.app.set("pictureMode", "sports")
-        self.assertIsNone(self.differs())
+        self.assertEqual(self.differs(), {})
         self.assertEqual(self.app.apply_advice()["applied"], 0)
 
     def test_damaged_log_starts_empty(self):

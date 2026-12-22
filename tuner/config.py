@@ -36,7 +36,7 @@ def clean_ip(ip):
 
 
 def load():
-    """Returns {ip, mac, port, hosts}; mac may be None (then the TV cannot be turned on from the page)."""
+    """Returns {ip, mac, port, hosts, model}. No mac: the TV cannot be turned on from the page. No model: not chosen."""
     path = data_dir() / "config.json"
     raw = {}
     if path.exists():
@@ -53,7 +53,7 @@ def load():
     except ValueError:
         raise ConfigError("The port must be a number") from None
     return {"ip": clean_ip(ip), "mac": clean_mac(mac) if mac else None, "port": port,
-            "hosts": list(raw.get("hosts") or [])}
+            "hosts": list(raw.get("hosts") or []), "model": raw.get("model")}
 
 
 def save(**values):

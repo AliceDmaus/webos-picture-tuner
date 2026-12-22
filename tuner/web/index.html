@@ -108,6 +108,7 @@
     <div id="modesBox"><h2 data-i18n="modes"></h2><div class="card" id="modes"></div></div>
     <div id="advice" hidden><span></span><button type="button" id="apply"></button><button type="button" id="undo"></button></div>
     <div id="pictureBox"><h2 data-i18n="picture"></h2><div class="card" id="picture"></div></div>
+    <h2 data-i18n="guide"></h2><div class="card" id="guide"></div>
   </div>
   <button id="refresh" type="button"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg></button>
   <footer id="footer"></footer>
@@ -115,10 +116,18 @@
 <script>
 const LINKS = {
   manual: 'https://www.notice-facile.com/en/manual/1735884/lg+webos-tv',
-  steve: 'https://techstevehd.com/tv-settings/lg-c2-settings-for-every-screen-size-united-kingdom-guide',
-  bscpylgtv: 'https://github.com/chros73/bscpylgtv/blob/master/docs/available_settings_C2.md',
+  bscpylgtv: 'https://github.com/chros73/bscpylgtv/tree/master/docs',
 };
 const a = (href, text) => `<a href="${href}" target="_blank" rel="noopener">${text}</a>`;
+
+/** Names of the picture modes. HDR and Dolby Vision have their own modes with the same names in the TV's menu:
+ *  "hdrGame" and "dolbyHdrGame" are called as "game", "hdrStandard" as "normal". */
+function modeNames(names) {
+  const all = { ...names };
+  for (const prefix of ['hdr', 'dolbyHdr'])
+    for (const [k, v] of Object.entries({ ...names, standard: names.normal })) all[prefix + k[0].toUpperCase() + k.slice(1)] = v;
+  return all;
+}
 
 // Every visible string, per language. Option and setting names follow the TV's own menu in that language.
 const I18N = {
@@ -139,10 +148,12 @@ const I18N = {
       advised: 'в гайде ', apply: 'Применить', undo: 'Вернуть как было',
       differs: { one: '% отличие от гайда', few: '% отличия от гайда', many: '% отличий от гайда' },
       adviceDone: 'Как в гайде', applied: 'Применены рекомендованные настройки', undone: 'Вернул как было',
-      refused: 'Телевизор не принял: ',
+      refused: 'Телевизор не принял: ', guide: 'Рекомендации', model: 'Модель телевизора', noModel: 'нет в списке',
+      chooseModel: 'выберите…', modelGuessed: 'определена по году, проверьте', modelWhere: 'от неё зависят советы гайда',
+      modelNeeded: 'Выберите модель внизу страницы, и здесь появятся советы гайда', modelSaved: 'Модель сохранена',
     },
     footer: `Пояснения к настройкам составлены по ${a(LINKS.manual, 'руководству LG webOS TV')},
-      ${a(LINKS.steve, 'гайду по настройкам LG C2 (Tech Steve)')} и ${a(LINKS.bscpylgtv, 'списку значений C2 в bscpylgtv')}.
+      гайдам%s и ${a(LINKS.bscpylgtv, 'спискам значений в bscpylgtv')}.
       Это советы, а не правила: смотрите, как нравится вам.`,
     labels: {
       pictureMode: ['Режим изображения'], soundMode: ['Режим звука'],
@@ -158,12 +169,17 @@ const I18N = {
       motionEyeCare: ['Забота о глазах'], energySaving: ['Энергосбережение', 'auto — по датчику освещённости'],
     },
     options: { off:'выкл', on:'вкл', low:'низкий', medium:'средний', high:'высокий', auto:'авто',
-      min:'минимум', med:'средне', max:'максимум', normal:'standard' },
-    // Names as the TV's menu shows them, where the API's differ (bscpylgtv docs, available_settings_C2.md).
+      min:'минимум', med:'средне', max:'максимум' },
+    // Names as the TV's menu shows them, where the API's differ (bscpylgtv docs, available_settings_*.md).
     keyOptions: {
-      gamma: { low:'1.9', medium:'2.2', high1:'2.4', high2:'BT.1886' },
-      colorGamut: { auto:'автоопределение', extended:'расширенный', wide:'широкий', native:'родной', dynamic:'динамический' },
-      truMotionMode: { cinemaClear:'кино', natural:'естественный', smooth:'плавный', user:'свой' },
+      pictureMode: modeNames({ vivid:'Яркий', normal:'Стандартный', eco:'Эко', cinema:'Кино', sports:'Спорт',
+        game:'Игры', filmMaker:'FILMMAKER MODE', expert1:'Эксперт, светлая комната', expert2:'Эксперт, тёмная комната',
+        cinemaBright:'Домашний кинотеатр', photo:'Фото', personalized:'Персональный', creator:'Creator', effect:'HDR-эффект' }),
+      soundMode: { aiSoundPlus:'AI Sound', standard:'Стандартный', movie:'Кино', clearVoice:'Чёткий голос', music:'Музыка',
+        sports:'Спорт', game:'Игры', news:'Новости' },
+      gamma: { low:'1.9', medium:'2.2', mediumHavingLevel:'2.2', high1:'2.4', high2:'BT.1886' },
+      colorGamut: { auto:'автоопределение', extended:'расширенный', wide:'широкий', native:'родной', dynamic:'динамический', srgb:'sRGB' },
+      truMotionMode: { cinemaClear:'кино', clear:'чёткий', natural:'естественный', smooth:'плавный', user:'свой' },
     },
     soundOutputs: { tv_speaker:'динамики телевизора', external_arc:'HDMI ARC', external_optical:'оптический выход',
       bt_soundbar:'Bluetooth', headphone:'наушники', lineout:'линейный выход',
@@ -172,11 +188,12 @@ const I18N = {
     // rtings.com and owners' notes on the C2 (links in the page footer).
     info: {
       pictureMode: `Готовый набор всех настроек изображения; у каждого режима свои значения, поэтому при смене режима
-меняются и остальные настройки. <b>filmMaker</b> — как задумал автор фильма, без «улучшений»: лучший для кино.
-<b>expert1</b> / <b>expert2</b> — точные режимы ISF для светлой и тёмной комнаты. <b>cinema</b> — кино, чуть ярче.
-<b>game</b> — минимальная задержка для консоли. <b>vivid</b> — максимально ярко и насыщенно, но неестественно.
+меняются и остальные настройки. <b>FILMMAKER MODE</b> — как задумал автор фильма, без «улучшений»: лучший для кино.
+<b>Эксперт</b> — точные режимы ISF для светлой и тёмной комнаты. <b>Кино</b> — чуть ярче, <b>Домашний кинотеатр</b> —
+ещё ярче, для комнаты со светом. <b>Игры</b> — минимальная задержка для консоли. <b>Яркий</b> — максимально ярко и
+насыщенно, но неестественно.
 Для HDR и Dolby Vision телевизор держит отдельные режимы.`,
-      soundMode: `Обработка звука встроенными динамиками. <b>aiSoundPlus</b> — телевизор сам подстраивает звук под то, что
+      soundMode: `Обработка звука встроенными динамиками. <b>AI Sound</b> — телевизор сам подстраивает звук под то, что
 показывают. Остальные — фиксированные пресеты (кино, музыка, спорт, игры). Если звук идёт на саундбар или ресивер
 (HDMI ARC), его обрабатывает уже он, и этот режим может ни на что не влиять.`,
       backlight: `Насколько ярко светятся пиксели: это и есть яркость экрана. Для HDR и Dolby Vision — <b>100</b>, иначе
@@ -189,7 +206,7 @@ const I18N = {
 тёмные участки. Выше 50 — чёрное сереет, ниже — пропадают детали в тенях. Яркость экрана — это «Яркость OLED».
 Совет: 50; если чёрное кажется серым, сначала проверьте диапазон видео (Video Range) у источника.`,
       colorTemperature: `Оттенок белого. Минус — теплее (желтоватый), плюс — холоднее (синеватый). Эталонный белый для
-фильмов и сериалов (D65) у LG ближе всего к «Тёплый 50», то есть −50 здесь. Холодный белый кажется ярче, но искажает
+фильмов и сериалов (D65) у LG ближе всего к «Тёплый 50», то есть −50 здесь, а с 2025 года — к «Тёплый 40» (−40). Холодный белый кажется ярче, но искажает
 цвета кожи.`,
       gamma: `Как яркость распределяется между тёмным и светлым. Меньше число — светлее полутона и тени, больше — темнее
 и контрастнее. <b>2.2</b> — для комнаты со светом, <b>2.4</b> или <b>BT.1886</b> — для тёмной комнаты, как в кинозале.
@@ -242,10 +259,12 @@ const I18N = {
       advised: 'guide: ', apply: 'Apply', undo: 'Undo',
       differs: { one: '% setting differs from the guide', other: '% settings differ from the guide' },
       adviceDone: 'Matches the guide', applied: 'Recommended settings applied', undone: 'Put back as it was',
-      refused: 'The TV did not accept: ',
+      refused: 'The TV did not accept: ', guide: 'Recommendations', model: 'TV model', noModel: 'not in the list',
+      chooseModel: 'choose…', modelGuessed: 'guessed from its year, please check', modelWhere: 'the guide’s advice depends on it',
+      modelNeeded: 'Choose your model at the bottom of the page to see the guide’s advice here', modelSaved: 'Model saved',
     },
     footer: `Setting notes are based on the ${a(LINKS.manual, 'LG webOS TV user guide')},
-      ${a(LINKS.steve, 'Tech Steve’s LG C2 settings guide')} and ${a(LINKS.bscpylgtv, 'the bscpylgtv list of C2 values')}.
+      settings guides%s and ${a(LINKS.bscpylgtv, 'the lists of values in bscpylgtv')}.
       They are suggestions, not rules: set it up the way you like.`,
     labels: {
       pictureMode: ['Picture Mode'], soundMode: ['Sound Mode'],
@@ -261,22 +280,27 @@ const I18N = {
       motionEyeCare: ['Motion Eye Care'], energySaving: ['Energy Saving', 'auto follows the room light sensor'],
     },
     options: { off:'off', on:'on', low:'low', medium:'medium', high:'high', auto:'auto',
-      min:'minimum', med:'medium', max:'maximum', normal:'standard' },
+      min:'minimum', med:'medium', max:'maximum' },
     keyOptions: {
-      gamma: { low:'1.9', medium:'2.2', high1:'2.4', high2:'BT.1886' },
-      colorGamut: { auto:'Auto Detect', extended:'Extended', wide:'Wide', native:'Native', dynamic:'Dynamic' },
-      truMotionMode: { cinemaClear:'Cinematic', natural:'Natural', smooth:'Smooth', user:'User' },
+      pictureMode: modeNames({ vivid:'Vivid', normal:'Standard', eco:'Eco', cinema:'Cinema', sports:'Sports',
+        game:'Game Optimizer', filmMaker:'FILMMAKER MODE', expert1:'Expert, bright room', expert2:'Expert, dark room',
+        cinemaBright:'Cinema Home', photo:'Photo', personalized:'Personalized', creator:'Creator', effect:'HDR Effect' }),
+      soundMode: { aiSoundPlus:'AI Sound', standard:'Standard', movie:'Cinema', clearVoice:'Clear Voice', music:'Music',
+        sports:'Sports', game:'Game Optimizer', news:'News' },
+      gamma: { low:'1.9', medium:'2.2', mediumHavingLevel:'2.2', high1:'2.4', high2:'BT.1886' },
+      colorGamut: { auto:'Auto Detect', extended:'Extended', wide:'Wide', native:'Native', dynamic:'Dynamic', srgb:'sRGB' },
+      truMotionMode: { cinemaClear:'Cinematic', clear:'Clear', natural:'Natural', smooth:'Smooth', user:'User' },
     },
     soundOutputs: { tv_speaker:'TV speakers', external_arc:'HDMI ARC', external_optical:'optical out',
       bt_soundbar:'Bluetooth', headphone:'headphones', lineout:'line out',
       tv_external_speaker:'TV and external speakers', mobile_phone:'phone' },
     info: {
       pictureMode: `A preset for every picture setting; each mode keeps its own values, so switching modes changes the
-other settings too. <b>filmMaker</b> shows the film as its makers intended, with no “enhancements”: the best for movies.
-<b>expert1</b> / <b>expert2</b> are accurate ISF modes for a bright and a dark room. <b>cinema</b> is for movies, a bit
-brighter. <b>game</b> has the lowest input lag for consoles. <b>vivid</b> is as bright and saturated as possible, but
-unnatural. The TV keeps separate modes for HDR and Dolby Vision.`,
-      soundMode: `Sound processing for the built-in speakers. <b>aiSoundPlus</b> lets the TV adjust the sound to what is
+other settings too. <b>FILMMAKER MODE</b> shows the film as its makers intended, with no “enhancements”: the best for movies.
+<b>Expert</b> has accurate ISF modes for a bright and a dark room. <b>Cinema</b> is a bit brighter, <b>Cinema Home</b>
+brighter still, for a lit room. <b>Game Optimizer</b> has the lowest input lag for consoles. <b>Vivid</b> is as bright and
+saturated as possible, but unnatural. The TV keeps separate modes for HDR and Dolby Vision.`,
+      soundMode: `Sound processing for the built-in speakers. <b>AI Sound</b> lets the TV adjust the sound to what is
 playing. The rest are fixed presets (movies, music, sports, games). If the sound goes to a soundbar or receiver
 (HDMI ARC), that device does the processing and this mode may have no effect.`,
       backlight: `How brightly the pixels glow: this is the screen’s real brightness. For HDR and Dolby Vision, <b>100</b>,
@@ -289,7 +313,7 @@ For games always off, because the processing adds lag. Tip: off.`,
 get. Above 50 blacks turn grey; below 50 shadow detail disappears. Screen brightness is “OLED Pixel Brightness”.
 Tip: 50; if blacks look grey, first check the source’s Video Range setting.`,
       colorTemperature: `The tint of white. Minus is warmer (yellowish), plus is cooler (bluish). The reference white for
-films and TV shows (D65) is closest to LG’s “Warm 50”, which is −50 here. A cool white looks brighter but distorts
+films and TV shows (D65) is closest to LG’s “Warm 50”, which is −50 here, and since 2025 “Warm 40” (−40). A cool white looks brighter but distorts
 skin tones.`,
       gamma: `How brightness is spread between dark and light. A lower number makes midtones and shadows lighter, a higher
 one darker and more contrasty. <b>2.2</b> suits a lit room, <b>2.4</b> or <b>BT.1886</b> a dark room, like a cinema.
@@ -344,7 +368,7 @@ function applyLang() {
   document.documentElement.lang = lang;
   document.title = T.ui.title;
   for (const e of document.querySelectorAll('[data-i18n]')) e.textContent = T.ui[e.dataset.i18n];
-  $('#footer').innerHTML = T.footer;
+  renderFooter();
   $('#lang').ariaLabel = T.ui.language;
   $('#refresh').ariaLabel = $('#refresh').title = T.ui.refresh;
   for (const b of document.querySelectorAll('#lang button')) b.classList.toggle('on', b.dataset.lang === lang);
@@ -431,6 +455,9 @@ function pinButton(key) {
 
 let values;  // current value of every setting: picture keys plus soundMode
 let advice;  // the guide for the current mode: { values: { sharpness: '0', … }, undo: whether it can be undone }
+let model;   // which model the advice is for: { key: 'C2' | 'none' | null, sure: whether chosen or read, not guessed }
+let options; // the settings this model has and their values: { gamma: ['enum', […]], … }
+let modes;   // its picture modes: { sdr: […], hdr: […], dolby: […] }
 let now;     // what is on: { app, input: { port, name }, soundOutput, arcDevice } from /api/state
 
 /** The signal type, read from the picture mode: the TV keeps separate modes for SDR, HDR and Dolby Vision
@@ -470,9 +497,10 @@ function renderAdvice() {
   const n = differs.size, forms = T.ui.differs;
   $('#advice span').textContent = n
     ? (forms[new Intl.PluralRules(lang).select(n)] || forms.other || forms.many).replace('%', n) : T.ui.adviceDone;
+  if (!model?.key) $('#advice span').textContent = T.ui.modelNeeded;
   $('#apply').textContent = T.ui.apply; $('#undo').textContent = T.ui.undo;
   $('#apply').hidden = !n; $('#undo').hidden = !advice?.undo;
-  $('#advice').hidden = !n && !advice?.undo;
+  $('#advice').hidden = !n && !advice?.undo && !!model?.key;
 }
 
 const refusedNames = (T, keys) => keys?.length ? '. ' + T.ui.refused + keys.map(labelName).join(', ') : '';
@@ -551,7 +579,31 @@ function rangeRow(key, min, max, current) {
 
 /** The modes of the same signal: on an HDR signal the TV offers only its HDR modes. */
 function modesFor(mode) {
-  return schema.pictureModes[/^dolbyHdr/.test(mode) ? 'dolby' : dynamicRange(mode) === 'HDR' ? 'hdr' : 'sdr'];
+  return modes[/^dolbyHdr/.test(mode) ? 'dolby' : dynamicRange(mode) === 'HDR' ? 'hdr' : 'sdr'];
+}
+
+/** The list of models. The TV rarely says which one it is, so a guess is marked until the person confirms or changes it. */
+function modelRow() {
+  const label = el('label', {}, el('span', { textContent: T.ui.model }),
+    el('small', { textContent: model.key && !model.sure ? T.ui.modelGuessed : T.ui.modelWhere }));
+  const sel = el('select', { ariaLabel: T.ui.model });
+  if (!model.sure) sel.append(el('option', { value:'', disabled: true, selected: true,
+    textContent: model.key ? schema.models.find(m => m.key === model.key).name + ' ?' : T.ui.chooseModel }));
+  for (const m of [...schema.models, { key:'none', name: T.ui.noModel }])
+    sel.append(el('option', { value: m.key, textContent: m.name, selected: model.sure && m.key === model.key }));
+  const row = el('div', { className:'row' }, label, sel);
+  sel.onchange = () => changing(row, async () => {
+    await api('/api/model', { model: sel.value });
+    await show();
+    status(T => T.ui.modelSaved);
+  });
+  return row;
+}
+
+/** Whose advice this is: the guides of the chosen model are named and linked. */
+function renderFooter() {
+  const links = (schema?.models.find(m => m.key === model?.key)?.sources || []).map(g => a(g.url, g.name)).join(', ');
+  $('#footer').innerHTML = T.footer.replace('%s', links && ` (${links})`);
 }
 
 /** Builds every row, then puts pinned ones in the pinned card (in pin order) and the rest in their sections. */
@@ -560,7 +612,7 @@ function render() {
   const add = (key, row) => values[key] !== undefined && rows.set(key, row());
   add('pictureMode', () => selectRow('pictureMode', modesFor(values.pictureMode), values.pictureMode));
   add('soundMode', () => selectRow('soundMode', schema.soundModes, values.soundMode));
-  for (const [k, spec] of Object.entries(schema.picture))
+  for (const [k, spec] of Object.entries(options))
     add(k, () => spec[0] === 'range' ? rangeRow(k, spec[1], spec[2], values[k])
       : isOnOff(spec[1], values[k]) ? switchRow(k, values[k]) : selectRow(k, spec[1], values[k]));
 
@@ -573,7 +625,9 @@ function render() {
   $('#pinnedBox').hidden = !pinned.length;
   $('#modesBox').hidden = !$('#modes').children.length;
   $('#pictureBox').hidden = !$('#picture').children.length;
+  $('#guide').replaceChildren(modelRow());
   renderAdvice();
+  renderFooter();
   $('#settings').hidden = false;
 }
 
@@ -594,7 +648,7 @@ async function show() {
   $('#power').checked = s.online;
   $('#screen').checked = s.online && s.power !== 'Screen Off';
   $('#screen').disabled = !s.online;
-  now = s.now;
+  now = s.now; model = s.model; options = s.options; modes = s.pictureModes;
   if (!s.online) {
     values = undefined;
     $('#settings').hidden = $('#pinnedBox').hidden = $('#nowBox').hidden = true;

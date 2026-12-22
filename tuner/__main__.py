@@ -17,12 +17,14 @@ def run(args):
         from .fake_tv import fake_tv
         tv, settings = fake_tv(), {"port": config.DEFAULT_PORT, "hosts": []}
         undo = UndoLog(Path(tempfile.mkdtemp()) / "undo.json")
+        choice = {}
     else:
         settings = config.load()
         tv = TV(settings["ip"], settings["mac"], config.data_dir() / "keys.sqlite")
         undo = UndoLog(config.data_dir() / "undo.json")
+        choice = {"model": settings["model"], "save_model": lambda model: config.save(model=model)}
     port = args.port or settings["port"]
-    server = serve(App(tv, undo, recommend.load_profile()), port, settings["hosts"])
+    server = serve(App(tv, undo, recommend.load_profiles(), **choice), port, settings["hosts"])
     print(f"Open http://localhost:{port} here, or this computer's address with :{port} from a phone.", flush=True)
     try:
         server.serve_forever()

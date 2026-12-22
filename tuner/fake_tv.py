@@ -34,6 +34,7 @@ class FakeClient:
         self.ignored = set()        # keys the TV accepts but does not change
         self.hang = self.fail_next = False
         self.connects = 0
+        self.board = "HE_DTV_W22O_AFABATAA"
 
     def slot(self):
         return self.values.setdefault((self.current, self.mode), copy.copy(FACTORY))
@@ -82,7 +83,8 @@ class FakeClient:
     async def get_sound_output(self): return "external_arc"
     async def get_inputs(self): return INPUTS
     async def get_system_info(self): raise PyLGTVCmdError("401 insufficient permissions")
-    async def get_software_info(self): return {"product_name": "DEMO", "major_ver": "0", "minor_ver": "0"}
+    async def get_software_info(self):
+        return {"product_name": "DEMO", "model_name": self.board, "major_ver": "0", "minor_ver": "0"}
 
     async def set_settings(self, category, settings, current_app=None):
         await self._step()

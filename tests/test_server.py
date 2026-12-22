@@ -20,7 +20,7 @@ class ServerTest(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.tv = fake_tv()
         self.addCleanup(self.tv.close)
-        app = App(self.tv, UndoLog(Path(tmp.name) / "m.json"), recommend.load_profile(), settle=0.3)
+        app = App(self.tv, UndoLog(Path(tmp.name) / "m.json"), recommend.load_profiles(), settle=0.3)
         self.server = serve(app, 0, address="127.0.0.1")
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.addCleanup(self.server.server_close)
@@ -91,3 +91,21 @@ class PageTest(unittest.TestCase):
         for table in tables:
             for key in [*schema.PICTURE, "pictureMode", "soundMode"]:
                 self.assertRegex(table, rf"\b{key}: \[")
+
+    def test_every_mode_is_named_in_both_languages(self):
+        page = (WEB / "index.html").read_text(encoding="utf-8")
+        tables = re.findall(r"pictureMode: modeNames\(\{(.*?)\}\)", page, re.S)
+        self.assertEqual(len(tables), 2)
+        for table in tables:
+            names = set(re.findall(r"(\w+):'", table)) | {"standard"}
+            for mode in sum(schema.PICTURE_MODES.values(), []):
+                short = re.sub(r"^(hdr|dolbyHdr)(.)", lambda m: m[2].lower(), mode)
+                self.assertIn(short, names, mode)
+
+    def test_every_sound_mode_is_named_in_both_languages(self):
+        page = (WEB / "index.html").read_text(encoding="utf-8")
+        tables = re.findall(r"soundMode: \{(.*?)\}", page, re.S)
+        self.assertEqual(len(tables), 2)
+        for table in tables:
+            for mode in schema.SOUND_MODES:
+                self.assertIn(f"{mode}:'", table)
