@@ -48,6 +48,8 @@ Do not:
   year: a guess, shown as one until the person chooses.
 - A TV closes new connections for a while (code 1008, "Try Again Later") when it is in standby or gets many of them. Retry
   rarely, with long pauses.
+- TruMotion is written with `current_app`. On a C2 with HDR10 on HDMI 1 that write reached every HDR mode; with SDR on
+  HDMI 3 it stayed in its mode. `set_picture_settings` for one named mode answers `returnValue: true` and changes nothing.
 - Never apply advice by itself. The TV does not say whether a mode was adjusted (`pictureSettingModified` is refused on
   a C2 with webOS 7), so the page cannot know what it would overwrite.
 - Every text a reader sees exists in English and Russian (`I18N` in the page).

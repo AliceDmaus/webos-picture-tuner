@@ -20,6 +20,10 @@ is always on, and talks to the TV directly: no cloud, no account.
 It was made and tried on one TV: an **LG C2 (2022)** with webOS 7 (firmware 33.22.85). Other webOS TVs use the same
 interface and should work; settings your model does not have are left out.
 
+Tried on that TV: pairing, power on and off, every SDR mode (Apple TV) and HDR10 mode (PS5) with the advice applied and
+taken back, switching between Dolby Vision modes, and both ways to install on a Raspberry Pi. Several TVs were tried only
+with pretend ones.
+
 There is advice for these OLED models:
 
 | Year | Models | How complete |
@@ -105,6 +109,9 @@ In Docker: `docker compose run --rm tuner setup --all`, then `docker compose res
 | “unknown host name” | You open the page by your own domain. Add it to `data/config.json`: `"hosts": ["tv.example.com"]` |
 | Port 8080 is taken | Add `"port": 8090` to `data/config.json` and restart the service |
 | Something else | `.venv/bin/python -m tuner check` and `journalctl -u webos-picture-tuner` |
+
+One thing to know about TruMotion: with HDR from a PS5, the C2 changed it in all HDR modes at once, not only in the current
+one. The page cannot prevent that, and taking the advice back puts back the same value everywhere.
 
 ## Safety
 
