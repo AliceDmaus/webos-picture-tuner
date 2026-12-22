@@ -1,0 +1,7 @@
+# Your TV's address, its access key and the per-mode log. Never publish these.
+/data/
+/docs/plans/
+.venv/
+__pycache__/
+*.egg-info/
+.DS_Store

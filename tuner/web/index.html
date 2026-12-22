@@ -1,0 +1,663 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TV</title>
+<link rel="icon" href="/icon.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.json">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#f4f4f5" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#09090b" media="(prefers-color-scheme: dark)">
+<style>
+  :root { color-scheme: light dark; --bg:#f4f4f5; --card:#fff; --fg:#18181b; --muted:#71717a; --acc:#2563eb; --line:#e4e4e7; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#09090b; --card:#18181b; --fg:#fafafa; --muted:#a1a1aa; --acc:#60a5fa; --line:#27272a; } }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.4 system-ui, sans-serif; background:var(--bg); color:var(--fg); }
+  main { max-width:560px; margin:0 auto; padding:16px 16px 96px; }  /* bottom room for the floating refresh */
+  h1 { font-size:22px; margin:8px 0 4px; }
+  h2 { font-size:13px; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); margin:24px 0 8px; }
+  #status { color:var(--muted); font-size:14px; min-height:20px; }
+  #status.err { color:#dc2626; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:4px 14px; }
+  .row { display:flex; align-items:center; gap:12px; padding:10px 0; border-top:1px solid var(--line); }
+  .row:first-child { border-top:0; }
+  .row label { flex:1; min-width:0; }
+  .row .k { flex:1; }
+  .row .v { text-align:right; font-weight:500; }
+  .row small { display:block; color:var(--muted); font-size:12px; }
+  .row input[type=range] { flex:1.3; accent-color:var(--acc); }
+  .row output { width:34px; text-align:right; font-variant-numeric:tabular-nums; }
+  select { font:inherit; padding:6px 8px; border-radius:8px; border:1px solid var(--line); background:var(--bg); color:var(--fg); max-width:55%; }
+  /* iOS-style switch for on/off settings: one tap toggles. */
+  .row label.switch { position:relative; flex:none; width:51px; height:31px; }
+  .switch input { position:absolute; opacity:0; width:100%; height:100%; margin:0; cursor:pointer; z-index:1; }
+  .switch span { position:absolute; inset:0; border-radius:31px; background:var(--line); transition:background .2s; }
+  .switch span::before { content:""; position:absolute; left:2px; top:2px; width:27px; height:27px; border-radius:50%;
+    background:#fff; box-shadow:0 2px 4px rgba(0,0,0,.25); transition:transform .2s; }
+  .switch input:checked + span { background:#34c759; }
+  .switch input:checked + span::before { transform:translateX(20px); }
+  .switch input:disabled { cursor:default; }
+  .switch input:disabled + span { opacity:.4; }
+  .switch input:focus-visible + span { outline:2px solid var(--acc); outline-offset:2px; }
+  /* What the guide advises where it differs: grey and small on purpose. */
+  .row small.advised { font-style:italic; }
+  #advice { display:flex; flex-wrap:wrap; align-items:center; gap:4px 14px; margin:24px 0 -16px; font-size:14px; color:var(--muted); }
+  #advice[hidden] { display:none; }
+  #advice button { padding:4px 0; border:0; background:none; color:var(--acc); font-size:14px; }
+  button { font:inherit; padding:12px; border-radius:10px; border:1px solid var(--line); background:var(--card); color:var(--fg); cursor:pointer; }
+  button:active { transform:scale(.98); }
+  .busy { opacity:.5; pointer-events:none; }
+  .row button.pin { flex:none; padding:4px; margin-left:-4px; border:0; background:none; color:var(--muted); line-height:0; border-radius:6px; }
+  .row button.pin svg { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:2; stroke-linejoin:round; }
+  .row button.pin.on { color:var(--acc); }
+  .row button.pin.on svg { fill:currentColor; }
+  .row { flex-wrap:wrap; }
+  .row button.info { padding:2px; margin-left:4px; border:0; background:none; color:var(--muted); line-height:0;
+    vertical-align:-3px; border-radius:50%; }
+  .row button.info svg { width:17px; height:17px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; }
+  .row button.info.on { color:var(--acc); }
+  .info-text { flex-basis:100%; font-size:14px; color:var(--muted); background:var(--bg); border-radius:8px;
+    padding:10px 12px; margin:0 0 2px; }
+  .info-text b { color:var(--fg); font-weight:600; }
+  footer { margin-top:24px; font-size:12px; color:var(--muted); }
+  footer a { color:inherit; }
+  .top { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+  .lang { display:flex; flex:none; border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+  .lang button { padding:4px 10px; border:0; border-radius:0; font-size:13px; background:var(--card); color:var(--muted); }
+  .lang button.on { background:var(--acc); color:#fff; }
+  #refresh { position:fixed; left:max(16px, env(safe-area-inset-left)); bottom:max(16px, env(safe-area-inset-bottom));
+    width:56px; height:56px; padding:0; border-radius:50%; border:0; background:var(--acc); color:#fff; line-height:0;
+    box-shadow:0 4px 12px rgba(0,0,0,.3); z-index:10; }
+  #refresh svg { width:26px; height:26px; fill:none; stroke:currentColor; stroke-width:2.2; stroke-linecap:round; stroke-linejoin:round; }
+  #refresh.spin svg { animation:spin .8s linear infinite; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+</style>
+</head>
+<body>
+<main>
+  <div class="top">
+    <h1 data-i18n="heading"></h1>
+    <div class="lang" role="group" id="lang">
+      <button type="button" data-lang="ru">RU</button><button type="button" data-lang="en">EN</button>
+    </div>
+  </div>
+  <div id="status"></div>
+
+  <div id="nowBox" hidden><h2 data-i18n="now"></h2><div class="card" id="now"></div></div>
+
+  <div id="pinnedBox" hidden>
+    <h2 data-i18n="pinned"></h2>
+    <div class="card" id="pinned"></div>
+  </div>
+
+  <h2 data-i18n="power"></h2>
+  <div class="card">
+    <div class="row">
+      <label for="power" data-i18n="powerSwitch"></label>
+      <label class="switch"><input type="checkbox" role="switch" id="power"><span></span></label>
+    </div>
+    <div class="row">
+      <label for="screen"><span data-i18n="screenSwitch"></span><small data-i18n="screenHint"></small></label>
+      <label class="switch"><input type="checkbox" role="switch" id="screen"><span></span></label>
+    </div>
+  </div>
+
+  <div id="settings" hidden>
+    <div id="modesBox"><h2 data-i18n="modes"></h2><div class="card" id="modes"></div></div>
+    <div id="advice" hidden><span></span><button type="button" id="apply"></button><button type="button" id="undo"></button></div>
+    <div id="pictureBox"><h2 data-i18n="picture"></h2><div class="card" id="picture"></div></div>
+  </div>
+  <button id="refresh" type="button"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg></button>
+  <footer id="footer"></footer>
+</main>
+<script>
+const LINKS = {
+  manual: 'https://www.notice-facile.com/en/manual/1735884/lg+webos-tv',
+  steve: 'https://techstevehd.com/tv-settings/lg-c2-settings-for-every-screen-size-united-kingdom-guide',
+  bscpylgtv: 'https://github.com/chros73/bscpylgtv/blob/master/docs/available_settings_C2.md',
+};
+const a = (href, text) => `<a href="${href}" target="_blank" rel="noopener">${text}</a>`;
+
+// Every visible string, per language. Option and setting names follow the TV's own menu in that language.
+const I18N = {
+  ru: {
+    ui: {
+      title: 'Телевизор', heading: 'Телевизор LG', language: 'Язык', loading: 'Загрузка…',
+      now: 'Сейчас', pinned: 'Закреплённые', power: 'Питание', powerSwitch: 'Телевизор вкл/выкл',
+      screenSwitch: 'Экран вкл/выкл', screenHint: 'звук и приложения продолжают работать',
+      modes: 'Режимы', picture: 'Изображение', refresh: 'Обновить',
+      infoTitle: 'Что это', infoAria: 'Что это за настройка', pin: 'Закрепить наверху', unpin: 'Открепить',
+      source: 'Источник', signal: 'Сигнал', pictureMode: 'Режим изображения', soundMode: 'Режим звука',
+      soundTo: 'Звук идёт на', changing: 'Меняю…', done: 'Готово: ', failed: 'Не получилось: ',
+      working: 'Выполняю…', offline: 'Телевизор не отвечает — наверное, выключен.',
+      partial: 'Часть настроек не прочиталась: ', tvOn: 'Телевизор включён', tvOff: 'Телевизор выключен',
+      turningOn: 'Включается — настройки появятся через несколько секунд',
+      screenOn: 'Экран включён', screenOff: 'Экран погашен, звук играет', error: 'Ошибка: ',
+      stillOff: 'Телевизор пока не ответил. Проверьте, что в его настройках разрешено включение по сети.',
+      advised: 'в гайде ', apply: 'Применить', undo: 'Вернуть как было',
+      differs: { one: '% отличие от гайда', few: '% отличия от гайда', many: '% отличий от гайда' },
+      adviceDone: 'Как в гайде', applied: 'Применены рекомендованные настройки', undone: 'Вернул как было',
+      refused: 'Телевизор не принял: ',
+    },
+    footer: `Пояснения к настройкам составлены по ${a(LINKS.manual, 'руководству LG webOS TV')},
+      ${a(LINKS.steve, 'гайду по настройкам LG C2 (Tech Steve)')} и ${a(LINKS.bscpylgtv, 'списку значений C2 в bscpylgtv')}.
+      Это советы, а не правила: смотрите, как нравится вам.`,
+    labels: {
+      pictureMode: ['Режим изображения'], soundMode: ['Режим звука'],
+      backlight: ['Яркость OLED', 'яркость свечения пикселей'], contrast: ['Контраст'],
+      brightness: ['Яркость', 'уровень чёрного'], color: ['Цвет', 'насыщенность'], tint: ['Оттенок'],
+      sharpness: ['Резкость'], colorTemperature: ['Цветовая температура', 'минус — теплее, плюс — холоднее'],
+      gamma: ['Гамма'], colorGamut: ['Цветовой охват'], dynamicContrast: ['Динамический контраст'],
+      dynamicColor: ['Динамический цвет'], peakBrightness: ['Пиковая яркость'],
+      hdrDynamicToneMapping: ['Тон-маппинг HDR'], noiseReduction: ['Шумоподавление'],
+      mpegNoiseReduction: ['Шумоподавление MPEG'], smoothGradation: ['Плавные градиенты'],
+      superResolution: ['Сверхразрешение'], realCinema: ['Real Cinema', 'правильная частота для фильмов'],
+      truMotionMode: ['TruMotion', 'сглаживание движения'],
+      motionEyeCare: ['Забота о глазах'], energySaving: ['Энергосбережение', 'auto — по датчику освещённости'],
+    },
+    options: { off:'выкл', on:'вкл', low:'низкий', medium:'средний', high:'высокий', auto:'авто',
+      min:'минимум', med:'средне', max:'максимум', normal:'standard' },
+    // Names as the TV's menu shows them, where the API's differ (bscpylgtv docs, available_settings_C2.md).
+    keyOptions: {
+      gamma: { low:'1.9', medium:'2.2', high1:'2.4', high2:'BT.1886' },
+      colorGamut: { auto:'автоопределение', extended:'расширенный', wide:'широкий', native:'родной', dynamic:'динамический' },
+      truMotionMode: { cinemaClear:'кино', natural:'естественный', smooth:'плавный', user:'свой' },
+    },
+    soundOutputs: { tv_speaker:'динамики телевизора', external_arc:'HDMI ARC', external_optical:'оптический выход',
+      bt_soundbar:'Bluetooth', headphone:'наушники', lineout:'линейный выход',
+      tv_external_speaker:'динамики ТВ и внешние', mobile_phone:'телефон' },
+    // What each non-basic setting does. Sources: LG webOS TV user guide; Tech Steve's LG C2 settings guide;
+    // rtings.com and owners' notes on the C2 (links in the page footer).
+    info: {
+      pictureMode: `Готовый набор всех настроек изображения; у каждого режима свои значения, поэтому при смене режима
+меняются и остальные настройки. <b>filmMaker</b> — как задумал автор фильма, без «улучшений»: лучший для кино.
+<b>expert1</b> / <b>expert2</b> — точные режимы ISF для светлой и тёмной комнаты. <b>cinema</b> — кино, чуть ярче.
+<b>game</b> — минимальная задержка для консоли. <b>vivid</b> — максимально ярко и насыщенно, но неестественно.
+Для HDR и Dolby Vision телевизор держит отдельные режимы.`,
+      soundMode: `Обработка звука встроенными динамиками. <b>aiSoundPlus</b> — телевизор сам подстраивает звук под то, что
+показывают. Остальные — фиксированные пресеты (кино, музыка, спорт, игры). Если звук идёт на саундбар или ресивер
+(HDMI ARC), его обрабатывает уже он, и этот режим может ни на что не влиять.`,
+      backlight: `Насколько ярко светятся пиксели: это и есть яркость экрана. Для HDR и Dolby Vision — <b>100</b>, иначе
+блики не дойдут до задуманной яркости. Для обычного видео (SDR) зависит от комнаты: начните с <b>25</b> в темноте и с
+<b>60</b> при свете и подберите под себя.`,
+      truMotionMode: `Телевизор дорисовывает промежуточные кадры, и движение становится неестественно гладким: тот самый
+«эффект мыльной оперы». <b>выкл</b> — кадры как есть. <b>кино</b> — самый слабый вариант: попробуйте, если на медленных
+панорамах мешают рывки. Для игр только выкл: обработка добавляет задержку. Совет: выкл.`,
+      brightness: `Несмотря на название, это <b>не яркость экрана</b>, а уровень чёрного: насколько светлыми становятся самые
+тёмные участки. Выше 50 — чёрное сереет, ниже — пропадают детали в тенях. Яркость экрана — это «Яркость OLED».
+Совет: 50; если чёрное кажется серым, сначала проверьте диапазон видео (Video Range) у источника.`,
+      colorTemperature: `Оттенок белого. Минус — теплее (желтоватый), плюс — холоднее (синеватый). Эталонный белый для
+фильмов и сериалов (D65) у LG ближе всего к «Тёплый 50», то есть −50 здесь. Холодный белый кажется ярче, но искажает
+цвета кожи.`,
+      gamma: `Как яркость распределяется между тёмным и светлым. Меньше число — светлее полутона и тени, больше — темнее
+и контрастнее. <b>2.2</b> — для комнаты со светом, <b>2.4</b> или <b>BT.1886</b> — для тёмной комнаты, как в кинозале.
+На HDR и Dolby Vision не действует: у них своя кривая яркости.`,
+      colorGamut: `Какой диапазон цветов использует экран. <b>Автоопределение</b> подстраивается под сигнал — обычный (SDR)
+или широкий (HDR), — и цвета остаются точными. <b>Родной</b> и <b>динамический</b> растягивают картинку на весь охват
+панели: насыщеннее, но лица и трава выглядят неестественно. <b>Расширенный</b> и <b>широкий</b> — промежуточные.
+Совет: автоопределение.`,
+      dynamicContrast: `Телевизор на ходу меняет контраст под картинку: тёмное делает темнее, светлое ярче. Изображение
+выглядит «бодрее», но искажается, а в тенях пропадают детали. Совет: выкл.`,
+      dynamicColor: `Усиливает насыщенность цветов. Ярко и сочно, но неестественно, особенно лица. Совет: выкл.`,
+      peakBrightness: `Разрешает телевизору сильнее разгонять яркость бликов и светлых участков. Для HDR — «высокий»: блики
+ярче, но становится заметнее автоматическое ограничение яркости на светлых сценах. Для обычного видео в тёмной
+комнате — выкл: яркость стабильнее.`,
+      hdrDynamicToneMapping: `Только для HDR. Телевизор подстраивает яркость каждой сцены под возможности экрана.
+<b>вкл</b> — HDR ярче и эффектнее, особенно днём, но отходит от задумки автора. <b>выкл</b> — точнее.
+<b>HGIG</b> — для игр: тон-маппинг делает консоль (настройте HDR в самой консоли). На Dolby Vision не влияет: там свои
+метаданные.`,
+      noiseReduction: `Сглаживает шум и зерно в картинке. Помогает на плохом сигнале и старых записях, но на хорошем
+источнике «мылит» детали и убирает плёночное зерно. Совет: выкл, на шумном источнике — «низкий».`,
+      mpegNoiseReduction: `Убирает артефакты сжатия: квадратики и «москитов» вокруг контуров на сильно сжатом видео
+(эфир, слабый стрим). На хорошем видео не нужно. Совет: выкл, «низкий» для плохого стрима.`,
+      smoothGradation: `Убирает «ступеньки» (бандинг) на плавных переходах — небо, тени, затемнения. Может стереть мелкие
+детали. Совет: выкл; «низкий», если полосы заметны (часто помогает в мультфильмах).`,
+      superResolution: `Пытается сделать чётче видео низкого разрешения, подчёркивая контуры. На 4K не нужно и может дать
+ореолы вокруг объектов. Совет: выкл.`,
+      realCinema: `Фильмы снимают с частотой 24 кадра в секунду. Этот режим показывает их в правильном ритме, без мелких
+рывков от пересчёта частоты и без «эффекта мыльной оперы». Совет: вкл.`,
+      motionEyeCare: `Снижает нагрузку на глаза: сам приглушает очень яркие сцены и уменьшает размытие. Но при этом меняет
+выбранную вами яркость. Совет: выкл, если нужна стабильная яркость.`,
+      energySaving: `Экономия энергии ограничивает яркость экрана. <b>авто</b> — яркость подстраивается по датчику света в
+комнате. <b>минимум</b> / <b>средне</b> / <b>максимум</b> — ступени притемнения. <b>выкл</b> — яркость задаёт только
+«Яркость OLED»; потребление выше.`,
+    },
+  },
+  en: {
+    ui: {
+      title: 'TV', heading: 'LG TV', language: 'Language', loading: 'Loading…',
+      now: 'Now playing', pinned: 'Pinned', power: 'Power', powerSwitch: 'TV on/off',
+      screenSwitch: 'Screen on/off', screenHint: 'sound and apps keep running',
+      modes: 'Modes', picture: 'Picture', refresh: 'Refresh',
+      infoTitle: 'What is this', infoAria: 'What this setting does', pin: 'Pin to top', unpin: 'Unpin',
+      source: 'Source', signal: 'Signal', pictureMode: 'Picture mode', soundMode: 'Sound mode',
+      soundTo: 'Sound goes to', changing: 'Changing…', done: 'Done: ', failed: 'Failed: ',
+      working: 'Working…', offline: 'The TV is not responding — it is probably off.',
+      partial: 'Some settings could not be read: ', tvOn: 'TV is on', tvOff: 'TV is off',
+      turningOn: 'Turning on — settings will appear in a few seconds',
+      screenOn: 'Screen is on', screenOff: 'Screen off, sound still playing', error: 'Error: ',
+      stillOff: 'The TV has not answered yet. Check that turning on over the network is allowed in its settings.',
+      advised: 'guide: ', apply: 'Apply', undo: 'Undo',
+      differs: { one: '% setting differs from the guide', other: '% settings differ from the guide' },
+      adviceDone: 'Matches the guide', applied: 'Recommended settings applied', undone: 'Put back as it was',
+      refused: 'The TV did not accept: ',
+    },
+    footer: `Setting notes are based on the ${a(LINKS.manual, 'LG webOS TV user guide')},
+      ${a(LINKS.steve, 'Tech Steve’s LG C2 settings guide')} and ${a(LINKS.bscpylgtv, 'the bscpylgtv list of C2 values')}.
+      They are suggestions, not rules: set it up the way you like.`,
+    labels: {
+      pictureMode: ['Picture Mode'], soundMode: ['Sound Mode'],
+      backlight: ['OLED Pixel Brightness', 'how brightly the pixels glow'], contrast: ['Contrast'],
+      brightness: ['Brightness', 'black level'], color: ['Color', 'saturation'], tint: ['Tint'],
+      sharpness: ['Sharpness'], colorTemperature: ['Color Temperature', 'minus is warmer, plus is cooler'],
+      gamma: ['Gamma'], colorGamut: ['Color Gamut'], dynamicContrast: ['Dynamic Contrast'],
+      dynamicColor: ['Dynamic Color'], peakBrightness: ['Peak Brightness'],
+      hdrDynamicToneMapping: ['HDR Dynamic Tone Mapping'], noiseReduction: ['Noise Reduction'],
+      mpegNoiseReduction: ['MPEG Noise Reduction'], smoothGradation: ['Smooth Gradation'],
+      superResolution: ['Super Resolution'], realCinema: ['Real Cinema', 'correct frame rate for films'],
+      truMotionMode: ['TruMotion', 'motion smoothing'],
+      motionEyeCare: ['Motion Eye Care'], energySaving: ['Energy Saving', 'auto follows the room light sensor'],
+    },
+    options: { off:'off', on:'on', low:'low', medium:'medium', high:'high', auto:'auto',
+      min:'minimum', med:'medium', max:'maximum', normal:'standard' },
+    keyOptions: {
+      gamma: { low:'1.9', medium:'2.2', high1:'2.4', high2:'BT.1886' },
+      colorGamut: { auto:'Auto Detect', extended:'Extended', wide:'Wide', native:'Native', dynamic:'Dynamic' },
+      truMotionMode: { cinemaClear:'Cinematic', natural:'Natural', smooth:'Smooth', user:'User' },
+    },
+    soundOutputs: { tv_speaker:'TV speakers', external_arc:'HDMI ARC', external_optical:'optical out',
+      bt_soundbar:'Bluetooth', headphone:'headphones', lineout:'line out',
+      tv_external_speaker:'TV and external speakers', mobile_phone:'phone' },
+    info: {
+      pictureMode: `A preset for every picture setting; each mode keeps its own values, so switching modes changes the
+other settings too. <b>filmMaker</b> shows the film as its makers intended, with no “enhancements”: the best for movies.
+<b>expert1</b> / <b>expert2</b> are accurate ISF modes for a bright and a dark room. <b>cinema</b> is for movies, a bit
+brighter. <b>game</b> has the lowest input lag for consoles. <b>vivid</b> is as bright and saturated as possible, but
+unnatural. The TV keeps separate modes for HDR and Dolby Vision.`,
+      soundMode: `Sound processing for the built-in speakers. <b>aiSoundPlus</b> lets the TV adjust the sound to what is
+playing. The rest are fixed presets (movies, music, sports, games). If the sound goes to a soundbar or receiver
+(HDMI ARC), that device does the processing and this mode may have no effect.`,
+      backlight: `How brightly the pixels glow: this is the screen’s real brightness. For HDR and Dolby Vision, <b>100</b>,
+or highlights fall short of what was intended. For regular video (SDR) it depends on the room: start at <b>25</b> in the
+dark and <b>60</b> in a lit room, then adjust to taste.`,
+      truMotionMode: `The TV invents in-between frames, so motion turns unnaturally smooth: the “soap opera effect”.
+<b>off</b> shows the frames as they are. <b>Cinematic</b> is the gentlest: try it if slow pans stutter too much for you.
+For games always off, because the processing adds lag. Tip: off.`,
+      brightness: `Despite the name, this is <b>not screen brightness</b> but the black level: how light the darkest areas
+get. Above 50 blacks turn grey; below 50 shadow detail disappears. Screen brightness is “OLED Pixel Brightness”.
+Tip: 50; if blacks look grey, first check the source’s Video Range setting.`,
+      colorTemperature: `The tint of white. Minus is warmer (yellowish), plus is cooler (bluish). The reference white for
+films and TV shows (D65) is closest to LG’s “Warm 50”, which is −50 here. A cool white looks brighter but distorts
+skin tones.`,
+      gamma: `How brightness is spread between dark and light. A lower number makes midtones and shadows lighter, a higher
+one darker and more contrasty. <b>2.2</b> suits a lit room, <b>2.4</b> or <b>BT.1886</b> a dark room, like a cinema.
+It has no effect on HDR and Dolby Vision, which have their own brightness curve.`,
+      colorGamut: `Which range of colors the screen uses. <b>Auto Detect</b> follows the signal, normal (SDR) or wide (HDR),
+and keeps colors accurate. <b>Native</b> and <b>Dynamic</b> stretch the picture over the panel’s full range: more
+saturated, but faces and grass look unnatural. <b>Extended</b> and <b>Wide</b> are in between. Tip: Auto Detect.`,
+      dynamicContrast: `The TV changes contrast on the fly to suit the picture: darks get darker, lights brighter. The
+image looks punchier but is distorted, and shadow detail is lost. Tip: off.`,
+      dynamicColor: `Boosts color saturation. Bright and vivid, but unnatural, especially faces. Tip: off.`,
+      peakBrightness: `Lets the TV push highlights and bright areas harder. For HDR, “high”: highlights are brighter, but
+the automatic brightness limiter on bright scenes becomes more noticeable. For regular video in a dark room, off:
+brightness stays steadier.`,
+      hdrDynamicToneMapping: `HDR only. The TV adjusts each scene’s brightness to what the screen can show.
+<b>on</b>: HDR is brighter and punchier, especially in daytime, but strays from the creator’s intent. <b>off</b>: more
+accurate. <b>HGIG</b> is for games: the console does the tone mapping (set up HDR on the console itself). No effect on
+Dolby Vision, which has its own metadata.`,
+      noiseReduction: `Smooths noise and grain in the picture. Helps with a weak signal and old recordings, but on a good
+source it blurs detail and removes film grain. Tip: off; “low” for a noisy source.`,
+      mpegNoiseReduction: `Removes compression artifacts: blocks and “mosquito noise” around edges on heavily compressed
+video (broadcast TV, a weak stream). Not needed on good video. Tip: off; “low” for a poor stream.`,
+      smoothGradation: `Removes “steps” (banding) in smooth gradients: skies, shadows, fades. It can wipe out fine detail.
+Tip: off; “low” if bands are visible (often helps with cartoons).`,
+      superResolution: `Tries to sharpen low-resolution video by emphasizing edges. Not needed for 4K and can add halos
+around objects. Tip: off.`,
+      realCinema: `Films are shot at 24 frames per second. This mode shows them at the right cadence, without the small
+judder from frame-rate conversion and without the “soap opera effect”. Tip: on.`,
+      motionEyeCare: `Reduces eye strain: it dims very bright scenes on its own and reduces blur. But it overrides the
+brightness you chose. Tip: off if you want steady brightness.`,
+      energySaving: `Energy saving limits screen brightness. <b>auto</b> adjusts brightness with the room’s light sensor.
+<b>minimum</b> / <b>medium</b> / <b>maximum</b> are steps of dimming. <b>off</b>: brightness is set only by
+“OLED Pixel Brightness”; power use is higher.`,
+    },
+  },
+};
+
+// The phone's language list decides (iOS Safari reports Settings → Language & Region); a tap on RU/EN overrides it.
+const LANG_KEY = 'tv-lang';
+function detectLang() {
+  const saved = localStorage.getItem(LANG_KEY);
+  if (I18N[saved]) return saved;
+  for (const tag of navigator.languages || [navigator.language || '']) {
+    const base = tag.toLowerCase().split('-')[0];
+    if (I18N[base]) return base;
+  }
+  return 'en';
+}
+let lang = detectLang();
+let T = I18N[lang];
+
+function applyLang() {
+  document.documentElement.lang = lang;
+  document.title = T.ui.title;
+  for (const e of document.querySelectorAll('[data-i18n]')) e.textContent = T.ui[e.dataset.i18n];
+  $('#footer').innerHTML = T.footer;
+  $('#lang').ariaLabel = T.ui.language;
+  $('#refresh').ariaLabel = $('#refresh').title = T.ui.refresh;
+  for (const b of document.querySelectorAll('#lang button')) b.classList.toggle('on', b.dataset.lang === lang);
+}
+
+const INFO_ICON = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.5v.01"/></svg>';
+const openInfo = new Set();  // keys whose explanation is open, kept across re-renders
+const $ = s => document.querySelector(s);
+let schema;
+
+/** msg is a function of the language table, so the line can be redrawn when the language changes. */
+let lastStatus;
+function status(msg, err) {
+  lastStatus = [msg, err];
+  const s = $('#status'); s.textContent = msg(T); s.className = err ? 'err' : '';
+}
+
+async function api(path, body) {
+  const r = await fetch(path, body ? { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) } : {});
+  const j = await r.json();
+  if (j.ok === false) throw new Error(j.error);
+  return j;
+}
+
+function el(tag, props = {}, ...kids) {
+  const e = Object.assign(document.createElement(tag), props);
+  e.append(...kids);
+  return e;
+}
+
+function labelName(key) { return T.labels[key]?.[0] || key; }
+
+function labelFor(key) {
+  const [name, hint] = T.labels[key] || [key];
+  const label = el('label', {}, name);
+  label.dataset.key = key;
+  if (T.info[key]) {
+    const b = el('button', { className: 'info' + (openInfo.has(key) ? ' on' : ''), type: 'button',
+      title: T.ui.infoTitle, ariaLabel: T.ui.infoAria });
+    b.innerHTML = INFO_ICON;
+    b.onclick = () => {
+      const panel = b.closest('.row').querySelector('.info-text');
+      const open = panel.hidden;
+      panel.hidden = !open;
+      b.classList.toggle('on', open);
+      open ? openInfo.add(key) : openInfo.delete(key);
+    };
+    label.append(b);
+  }
+  if (hint) label.append(el('small', { textContent: hint }));
+  label.append(el('small', { className: 'advised', hidden: true }));
+  return label;
+}
+
+/** Adds the setting's explanation (our own HTML, never TV data) as a hidden full-width line of the row. */
+function withInfo(row, key) {
+  if (T.info[key]) {
+    const p = el('div', { className: 'info-text', hidden: !openInfo.has(key) });
+    p.innerHTML = T.info[key];
+    row.append(p);
+  }
+  return row;
+}
+
+function optionName(key, o) { return T.keyOptions[key]?.[o] || T.options[o] || o; }
+
+// Pinned settings: keys in the order they were pinned, kept in this browser only.
+const PINS_KEY = 'tv-pins';
+let pins = (() => { try { return JSON.parse(localStorage.getItem(PINS_KEY)) || []; } catch { return []; } })();
+const BOOKMARK = '<svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4.5L6 21z"/></svg>';
+
+function pinButton(key) {
+  const on = pins.includes(key);
+  const text = on ? T.ui.unpin : T.ui.pin;
+  const b = el('button', { className: 'pin' + (on ? ' on' : ''), type: 'button', title: text, ariaLabel: text });
+  b.innerHTML = BOOKMARK;
+  b.onclick = () => {
+    pins = on ? pins.filter(k => k !== key) : [...pins, key];
+    localStorage.setItem(PINS_KEY, JSON.stringify(pins));
+    render();
+  };
+  return b;
+}
+
+let values;  // current value of every setting: picture keys plus soundMode
+let advice;  // the guide for the current mode: { values: { sharpness: '0', … }, undo: whether it can be undone }
+let now;     // what is on: { app, input: { port, name }, soundOutput, arcDevice } from /api/state
+
+/** The signal type, read from the picture mode: the TV keeps separate modes for SDR, HDR and Dolby Vision
+ *  and switches between them by the signal ("dolbyHdrCinema" is Dolby Vision, "hdrFilmMaker" HDR). */
+function dynamicRange(mode) {
+  if (/^dolbyHdr/.test(mode)) return 'Dolby Vision';
+  if (/^(hdr|technicolorHdr)/.test(mode)) return 'HDR';
+  return 'SDR';
+}
+
+function renderNow() {
+  if (!now || !values) return $('#nowBox').hidden = true;
+  const src = now.input ? `HDMI ${now.input.port} · ${now.input.name}` : now.app;
+  const out = now.soundOutput && (T.soundOutputs[now.soundOutput] || now.soundOutput)
+    + (now.soundOutput === 'external_arc' && now.arcDevice ? ' · ' + now.arcDevice : '');
+  const rows = [
+    [T.ui.source, src],
+    [T.ui.signal, values.pictureMode && dynamicRange(values.pictureMode)],
+    [T.ui.pictureMode, values.pictureMode && optionName('pictureMode', values.pictureMode)],
+    [T.ui.soundMode, values.soundMode && optionName('soundMode', values.soundMode)],
+    [T.ui.soundTo, out],
+  ];
+  $('#now').replaceChildren(...rows.filter(([, v]) => v).map(([k, v]) =>
+    el('div', { className:'row' }, el('span', { className:'k', textContent:k }), el('span', { className:'v', textContent:v }))));
+  $('#nowBox').hidden = false;
+}
+
+/** Marks the settings that differ from the guide and offers to apply it, or to undo that. */
+function renderAdvice() {
+  const wanted = Object.entries(advice?.values || {}).filter(([k, v]) => k in values && String(values[k]) !== String(v));
+  const differs = new Map(wanted);
+  for (const label of document.querySelectorAll('label[data-key]')) {
+    const key = label.dataset.key, hint = label.querySelector('.advised');
+    hint.hidden = !differs.has(key);
+    if (differs.has(key)) hint.textContent = T.ui.advised + optionName(key, differs.get(key));
+  }
+  const n = differs.size, forms = T.ui.differs;
+  $('#advice span').textContent = n
+    ? (forms[new Intl.PluralRules(lang).select(n)] || forms.other || forms.many).replace('%', n) : T.ui.adviceDone;
+  $('#apply').textContent = T.ui.apply; $('#undo').textContent = T.ui.undo;
+  $('#apply').hidden = !n; $('#undo').hidden = !advice?.undo;
+  $('#advice').hidden = !n && !advice?.undo;
+}
+
+const refusedNames = (T, keys) => keys?.length ? '. ' + T.ui.refused + keys.map(labelName).join(', ') : '';
+
+/** Runs a change of the TV. While one runs, readings of the old state are not shown. */
+let changes = 0;    // running now
+let epoch = 0;      // grows with every change, so that a reading started before one is known to be old
+async function changing(target, work) {
+  changes++; epoch++;
+  target.classList.add('busy');
+  try { await work(); }
+  catch (e) { status(T => T.ui.failed + e.message, true); }
+  finally { changes--; epoch++; target.classList.remove('busy'); }
+}
+
+function change(key, value, row) {
+  return changing(row, async () => {
+    status(T => T.ui.changing);
+    await api('/api/set', { key, value });
+    values[key] = key === 'backlight' ? +value : value;
+    // Each picture mode keeps its own value for every setting, so after a mode change read them all again.
+    if (key === 'pictureMode') await show(); else { renderNow(); renderAdvice(); }
+    status(T => T.ui.done + labelName(key) + ' = ' + optionName(key, value));
+  });
+}
+
+for (const [id, path, text] of [['apply', 'apply', 'applied'], ['undo', 'undo', 'undone']])
+  $('#' + id).onclick = () => changing($('#settings'), async () => {
+    status(T => T.ui.changing);
+    const res = await api('/api/recommend/' + path, {});
+    await show();
+    status(T => T.ui[text] + refusedNames(T, res.refused));
+  });
+
+function selectRow(key, options, current) {
+  const row = el('div', { className:'row' }, pinButton(key), labelFor(key));
+  const sel = el('select');
+  const all = options.includes(current) ? options : [current, ...options];
+  for (const o of all) sel.append(el('option', { value:o, textContent: optionName(key, o), selected: o === current }));
+  sel.onchange = async () => {
+    await change(key, sel.value, row);
+    if (values) sel.value = values[key];  // a failed change leaves the list where the TV is
+  };
+  row.append(sel);
+  return withInfo(row, key);
+}
+
+/** A setting whose only values are "on" and "off" (realCinema, motionEyeCare) gets a switch instead of a list. */
+function isOnOff(options, current) {
+  return options.length === 2 && options.includes('on') && options.includes('off') && options.includes(current);
+}
+
+function switchRow(key, current) {
+  const row = el('div', { className:'row' }, pinButton(key), labelFor(key));
+  const inp = el('input', { type:'checkbox', role:'switch', checked: current === 'on', ariaLabel: labelName(key) });
+  inp.onchange = async () => {
+    await change(key, inp.checked ? 'on' : 'off', row);
+    inp.checked = values[key] === 'on';  // a failed change leaves the switch where the TV is
+  };
+  row.append(el('label', { className:'switch' }, inp, el('span')));
+  return withInfo(row, key);
+}
+
+function rangeRow(key, min, max, current) {
+  const row = el('div', { className:'row' }, pinButton(key), labelFor(key));
+  const out = el('output', { textContent: current });
+  const inp = el('input', { type:'range', min, max, value: current });
+  inp.oninput = () => out.textContent = inp.value;
+  inp.onchange = async () => {
+    await change(key, inp.value, row);
+    if (values) out.textContent = inp.value = values[key];
+  };
+  row.append(inp, out);
+  return withInfo(row, key);
+}
+
+/** The modes of the same signal: on an HDR signal the TV offers only its HDR modes. */
+function modesFor(mode) {
+  return schema.pictureModes[/^dolbyHdr/.test(mode) ? 'dolby' : dynamicRange(mode) === 'HDR' ? 'hdr' : 'sdr'];
+}
+
+/** Builds every row, then puts pinned ones in the pinned card (in pin order) and the rest in their sections. */
+function render() {
+  const rows = new Map();
+  const add = (key, row) => values[key] !== undefined && rows.set(key, row());
+  add('pictureMode', () => selectRow('pictureMode', modesFor(values.pictureMode), values.pictureMode));
+  add('soundMode', () => selectRow('soundMode', schema.soundModes, values.soundMode));
+  for (const [k, spec] of Object.entries(schema.picture))
+    add(k, () => spec[0] === 'range' ? rangeRow(k, spec[1], spec[2], values[k])
+      : isOnOff(spec[1], values[k]) ? switchRow(k, values[k]) : selectRow(k, spec[1], values[k]));
+
+  const pinned = pins.filter(k => rows.has(k));
+  const rest = section => [...rows].filter(([k]) => !pins.includes(k) && section(k)).map(([, r]) => r);
+  const isMode = k => k === 'pictureMode' || k === 'soundMode';
+  $('#pinned').replaceChildren(...pinned.map(k => rows.get(k)));
+  $('#modes').replaceChildren(...rest(isMode));
+  $('#picture').replaceChildren(...rest(k => !isMode(k)));
+  $('#pinnedBox').hidden = !pinned.length;
+  $('#modesBox').hidden = !$('#modes').children.length;
+  $('#pictureBox').hidden = !$('#picture').children.length;
+  renderAdvice();
+  $('#settings').hidden = false;
+}
+
+let lastLoad = 0;
+async function load(quiet) {
+  if (!quiet) status(T => T.ui.loading);
+  const s = await show();
+  if (s?.online) status(T => s.error ? T.ui.partial + s.error : T.ui.tvOn, !!s.error);
+}
+
+/** Reads the TV and draws it. Returns nothing when a change made the reading old: that change draws the page itself. */
+async function show() {
+  schema ??= await api('/api/schema');
+  const started = epoch;
+  const s = await api('/api/state');
+  if (started !== epoch) return;
+  lastLoad = Date.now();
+  $('#power').checked = s.online;
+  $('#screen').checked = s.online && s.power !== 'Screen Off';
+  $('#screen').disabled = !s.online;
+  now = s.now;
+  if (!s.online) {
+    values = undefined;
+    $('#settings').hidden = $('#pinnedBox').hidden = $('#nowBox').hidden = true;
+    status(T => T.ui.offline, true);
+    return s;
+  }
+  values = { ...(s.picture || {}), soundMode: s.soundMode };
+  advice = s.advice;
+  render();
+  renderNow();
+  return s;
+}
+
+/** After "on" the TV takes a few seconds to answer: asks until it does, for half a minute. */
+async function waitForTv() {
+  const started = epoch;
+  for (let i = 0; i < 15; i++) {
+    await new Promise(r => setTimeout(r, 2000));
+    if (epoch > started + 1) return;  // switched off or changed again meanwhile
+    try { if ((await api('/api/state')).online) return load(); } catch { /* still starting */ }
+  }
+  $('#power').checked = false;
+  status(T => T.ui.stillOff, true);
+}
+
+/** A switch that sends one action when turned on and another when turned off; on a failure it goes back. */
+function actionSwitch(id, onAction, offAction, done) {
+  const p = $('#' + id);
+  p.onchange = () => changing(p.closest('.row'), async () => {
+    const on = p.checked;
+    status(T => T.ui.working);
+    try { await api('/api/action', { action: on ? onAction : offAction }); done(on); }
+    catch (e) { p.checked = !on; throw e; }
+  });
+}
+actionSwitch('power', 'on', 'off', on => {
+  if (on) { status(T => T.ui.turningOn); waitForTv(); return; }
+  status(T => T.ui.tvOff);
+  values = undefined;
+  $('#settings').hidden = $('#pinnedBox').hidden = $('#nowBox').hidden = true;
+  $('#screen').checked = false; $('#screen').disabled = true;
+});
+actionSwitch('screen', 'screen_on', 'screen_off', on => status(T => on ? T.ui.screenOn : T.ui.screenOff));
+
+for (const b of document.querySelectorAll('#lang button')) b.onclick = () => {
+  lang = b.dataset.lang; T = I18N[lang];
+  localStorage.setItem(LANG_KEY, lang);
+  applyLang();
+  if (values && schema) { render(); renderNow(); }
+  if (lastStatus) status(...lastStatus);
+};
+$('#refresh').onclick = async () => {
+  const b = $('#refresh');
+  b.classList.add('spin');
+  try { await load(); } catch (e) { status(T => T.ui.error + e.message, true); }
+  finally { b.classList.remove('spin'); }
+};
+// Back on the page after the remote was used: show what the TV has now.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && !changes && Date.now() - lastLoad > 2000) load(true).catch(() => {});
+});
+applyLang();
+load().catch(e => status(T => T.ui.error + e.message, true));
+</script>
+</body>
+</html>

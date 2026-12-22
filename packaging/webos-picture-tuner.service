@@ -1,0 +1,17 @@
+[Unit]
+Description=Picture settings of an LG TV as a web page
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=@USER@
+WorkingDirectory=@DIR@
+ExecStart="@DIR@/.venv/bin/python" -m tuner
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+ProtectSystem=full
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

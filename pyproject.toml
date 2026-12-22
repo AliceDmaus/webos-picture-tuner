@@ -1,0 +1,8 @@
+[project]
+name = "webos-picture-tuner"
+version = "0.1.0"
+description = "A small home-network web page for the picture settings of LG webOS TVs"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.9"
+dependencies = ["bscpylgtv>=0.5.5,<0.6"]

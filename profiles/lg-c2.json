@@ -1,0 +1,45 @@
+{
+  "model": "LG C2 (2022)",
+  "source": {
+    "name": "Tech Steve, LG C2 settings",
+    "url": "https://techstevehd.com/tv-settings/lg-c2-settings-for-every-screen-size-united-kingdom-guide"
+  },
+  "groups": {
+    "no processing": {
+      "truMotionMode": "off", "noiseReduction": "off", "mpegNoiseReduction": "off",
+      "smoothGradation": "off", "superResolution": "off"
+    },
+    "steady picture": { "dynamicContrast": "off", "energySaving": "off", "motionEyeCare": "off" },
+    "accurate": {
+      "brightness": 50, "color": 50, "tint": 0, "colorTemperature": -50, "sharpness": 0
+    },
+    "sdr": { "contrast": 85, "peakBrightness": "off", "colorGamut": "auto" },
+    "hdr": { "backlight": 100, "contrast": 100, "peakBrightness": "high", "colorGamut": "auto" },
+    "dolby": { "backlight": 100, "contrast": 100 },
+    "film": { "realCinema": "on" }
+  },
+  "modes": {
+    "filmMaker": { "use": ["no processing", "steady picture", "accurate", "sdr", "film"], "set": { "gamma": "high2" } },
+    "expert1": { "use": ["no processing", "steady picture", "accurate", "sdr", "film"], "set": { "gamma": "medium" } },
+    "game": {
+      "use": ["no processing", "steady picture", "accurate"],
+      "set": { "contrast": 85, "gamma": "medium" }
+    },
+    "normal": { "use": ["no processing"] },
+    "vivid": { "use": ["no processing"] },
+    "hdrStandard": { "use": ["no processing"] },
+    "hdrVivid": { "use": ["no processing"] },
+    "dolbyHdrStandard": { "use": ["no processing"] },
+    "dolbyHdrVivid": { "use": ["no processing"] },
+    "hdrFilmMaker": {
+      "use": ["no processing", "steady picture", "accurate", "hdr", "film"],
+      "set": { "hdrDynamicToneMapping": "off" }
+    },
+    "hdrGame": {
+      "use": ["no processing", "steady picture", "accurate", "hdr"],
+      "set": { "hdrDynamicToneMapping": "HGIG" }
+    },
+    "dolbyHdrCinema": { "use": ["no processing", "steady picture", "accurate", "dolby", "film"] },
+    "dolbyHdrCinemaBright": { "use": ["no processing", "steady picture", "accurate", "dolby", "film"] }
+  }
+}
