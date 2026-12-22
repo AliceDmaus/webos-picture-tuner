@@ -118,9 +118,9 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(self.call("/api/set", {"key": "sharpness", "value": 1})[0], 502)
 
     def test_allowed_host(self):
-        for ok in ("192.168.1.5:8080", "localhost:8080", "pi", "pi.local:80", "[::1]:8080", "tv.me.example"):
+        for ok in ("192.168.1.5:8080", "localhost:8080", "pi", "pi.local:80", "pi.fritz.box:8080", "[::1]:8080", "tv.me.example"):
             self.assertTrue(allowed_host(ok, ["tv.me.example"]), ok)
-        for bad in ("", None, "evil.example.com", "local.evil.com:8080"):
+        for bad in ("", None, "evil.example.com", "local.evil.com:8080", "evilfritz.box", "fritz.box.evil.com"):
             self.assertFalse(allowed_host(bad), bad)
 
 

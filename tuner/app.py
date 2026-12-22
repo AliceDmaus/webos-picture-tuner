@@ -65,6 +65,7 @@ class App:
         return s
 
     def set(self, key, value):
+        """{"refused": [key]} when the TV kept its old value: it reports no error for that."""
         if key == "pictureMode":
             with self._changing:
                 return self._switch_mode(value)
@@ -72,13 +73,15 @@ class App:
             if value not in schema.SOUND_MODES:
                 raise ValueError("unknown sound mode")
             self.tv.set_sound_mode(value)
-            return {}
+            now = self._wait(lambda mode: mode == value, self.tv.sound_mode)
+            return {"refused": [] if now == value else [key]}
         value = schema.picture_value(key, value)
         with self._changing:
             slot = self._slot(self.tv.picture())
-            self.tv.set_picture({key: value})
-            self.undo.changed_by_hand(slot, key)
-        return {}
+            refused = self._write({key: value})
+            if not refused:
+                self.undo.changed_by_hand(slot, key)
+        return {"refused": refused}
 
     def _slot(self, picture):
         """ "hdmi3/filmMaker": the TV keeps a mode's values for each input apart."""
@@ -94,21 +97,27 @@ class App:
             raise RuntimeError("the TV did not switch to this mode; it may not suit the current signal")
         return {}
 
-    def _wait(self, good):
-        """Reads the picture settings until they are as asked, or the time is up; returns the last ones read."""
+    def _wait(self, good, read=None):
+        """Reads the picture settings (or what read gives) until they are as asked, or the time is up; returns the last
+        reading."""
         end = time.monotonic() + self.settle
         while True:
-            picture = self.tv.picture()
-            if good(picture) or time.monotonic() > end:
-                return picture
+            got = (read or self.tv.picture)()
+            if good(got) or time.monotonic() > end:
+                return got
             time.sleep(0.25)
+
+    def _write(self, values):
+        """Writes picture settings and reads them back; returns the names of those the TV did not take."""
+        def missing(picture):
+            return [k for k, v in values.items() if str(picture.get(k)) != str(v)]
+        self.tv.set_picture(values)
+        return missing(self._wait(lambda picture: not missing(picture)))
 
     def _apply(self, slot, picture, values):
         """Writes the values; the old ones are saved first, so that a failure half way can still be undone."""
-        self.undo.keep(slot, {k: picture[k] for k in values})
-        self.tv.set_picture(values)
-        after = self._wait(lambda p: all(str(p.get(k)) == str(v) for k, v in values.items()))
-        refused = [k for k, v in values.items() if str(after.get(k)) != str(v)]
+        self.undo.keep(slot, {k: picture[k] for k in values}, values)
+        refused = self._write(values)
         return {"applied": len(values) - len(refused), "refused": refused}
 
     def apply_advice(self):
@@ -124,10 +133,9 @@ class App:
             before = self.undo.values(slot)
             if not before:
                 raise ValueError("nothing to undo for this mode")
-            self.tv.set_picture(before)
-            self._wait(lambda p: all(str(p.get(k)) == str(v) for k, v in before.items()))
-            self.undo.forget(slot)
-        return {"applied": len(before)}
+            refused = self._write(before)
+            self.undo.restored(slot, refused)
+        return {"applied": len(before) - len(refused), "refused": refused}
 
     def action(self, name):
         actions = {"on": self.tv.turn_on, "off": self.tv.turn_off,

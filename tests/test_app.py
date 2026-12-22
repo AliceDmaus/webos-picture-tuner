@@ -134,6 +134,80 @@ class AppTest(unittest.TestCase):
         self.app.undo_advice()
         self.assertEqual(self.tv.picture(), before)
 
+    def test_applying_again_keeps_what_the_first_time_changed(self):
+        before = self.tv.picture()
+        self.app.apply_advice()
+        self.app.set("sharpness", 5)
+        self.app.apply_advice()
+        self.app.undo_advice()
+        self.assertEqual(self.tv.picture(), {**before, "sharpness": "5"})
+
+    def test_applying_again_after_a_failure_half_way(self):
+        before, real = self.tv.picture(), self.tv.set_picture
+
+        def half(values):
+            real({"sharpness": values["sharpness"]})
+            raise RuntimeError("lost")
+        self.tv.set_picture = half
+        with self.assertRaises(RuntimeError):
+            self.app.apply_advice()
+        self.tv.set_picture = real
+        self.app.apply_advice()
+        self.app.undo_advice()
+        self.assertEqual(self.tv.picture(), before)
+
+    def test_applying_again_after_the_remote_was_used(self):
+        before = self.tv.picture()
+        self.app.apply_advice()
+        self.tv.set_picture({"sharpness": "5"})  # past the page
+        self.app.apply_advice()
+        self.app.undo_advice()
+        self.assertEqual(self.tv.picture(), {**before, "sharpness": "5"})
+
+    def test_applying_the_advice_for_another_model_on_top(self):
+        before = self.tv.picture()
+        self.app.set_model("C2")
+        self.app.apply_advice()
+        first = self.tv.picture()
+        self.app.set_model("G5")
+        self.app.apply_advice()
+        self.assertNotEqual(self.tv.picture(), first)
+        self.app.undo_advice()
+        self.assertEqual(self.tv.picture(), before)
+
+    def test_what_the_tv_did_not_put_back_can_be_tried_again(self):
+        before = self.tv.picture()
+        self.app.apply_advice()
+        self.tv.fake.ignored = {"sharpness"}
+        self.assertEqual(self.app.undo_advice()["refused"], ["sharpness"])
+        self.assertTrue(self.app.state()["advice"]["undo"])
+        self.tv.fake.ignored = set()
+        self.assertEqual(self.app.undo_advice(), {"applied": 1, "refused": []})
+        self.assertEqual(self.tv.picture(), before)
+        self.assertFalse(self.app.state()["advice"]["undo"])
+
+    def test_a_change_the_tv_ignores_is_named(self):
+        self.tv.fake.ignored = {"sharpness", "soundMode"}
+        self.assertEqual(self.app.set("sharpness", 5), {"refused": ["sharpness"]})
+        self.assertEqual(self.app.set("soundMode", "movie"), {"refused": ["soundMode"]})
+        self.assertEqual(self.app.set("contrast", 90), {"refused": []})
+        self.assertEqual(self.app.set("soundMode", "standard"), {"refused": []})
+
+    def test_a_change_the_tv_ignores_can_still_be_undone(self):
+        self.app.apply_advice()
+        self.tv.fake.ignored = {"sharpness"}
+        self.app.set("sharpness", 5)
+        self.tv.fake.ignored = set()
+        self.app.undo_advice()
+        self.assertEqual(self.tv.picture()["sharpness"], "10")
+
+    def test_a_log_of_an_earlier_version_can_be_undone(self):
+        self.path.write_text('{"hdmi3/filmMaker": {"at": %d, "before": {"sharpness": "7"}}}' % self.clock)
+        self.app = self.make()
+        self.app.apply_advice()
+        self.app.undo_advice()
+        self.assertEqual(self.tv.picture()["sharpness"], "7")
+
     def test_undo_expires(self):
         self.app.apply_advice()
         self.clock += UNDO_SECONDS + 1

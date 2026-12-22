@@ -97,7 +97,8 @@ class FakeClient:
     async def set_settings(self, category, settings, current_app=None):
         await self._step()
         if category == "sound":
-            self.sound = settings["soundMode"]
+            if "soundMode" not in self.ignored:
+                self.sound = settings["soundMode"]
             return
         settings = dict(settings)
         self.mode = settings.pop("pictureMode", self.mode)

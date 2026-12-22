@@ -221,6 +221,10 @@ class TV:
     def picture(self):
         return self.run(self._ask(self._picture))
 
+    def sound_mode(self):
+        res = self.run(self._ask(lambda c: c.get_system_settings("sound", ["soundMode"])))
+        return res.get("settings", {}).get("soundMode")
+
     def about(self):
         return self.run(self._ask(self._about))
 

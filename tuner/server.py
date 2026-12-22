@@ -17,7 +17,8 @@ FILES = {
     "/apple-touch-icon-precomposed.png": ("icon-180.png", "image/png"),
     "/manifest.json": ("manifest.json", "application/manifest+json"),
 }
-HOME_NAMES = (".local", ".lan", ".home", ".home.arpa", ".internal", ".localhost")
+# ".fritz.box" is what a Fritz!Box router calls the devices at home. The domain itself belongs to its maker.
+HOME_NAMES = (".fritz.box", ".local", ".lan", ".home", ".home.arpa", ".internal", ".localhost")
 MAX_BODY = 10_000
 
 
