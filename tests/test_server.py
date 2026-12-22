@@ -8,8 +8,8 @@ import urllib.request
 from pathlib import Path
 
 from tuner import recommend, schema
-from tuner.app import App
-from tuner.fake_tv import fake_tv
+from tuner.app import App, Home
+from tuner.fake_tv import FakeClient, fake_tv
 from tuner.server import WEB, allowed_host, serve
 from tuner.undo import UndoLog
 
@@ -20,8 +20,13 @@ class ServerTest(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.tv = fake_tv()
         self.addCleanup(self.tv.close)
-        app = App(self.tv, UndoLog(Path(tmp.name) / "m.json"), recommend.load_profiles(), settle=0.3)
-        self.server = serve(app, 0, address="127.0.0.1")
+        self.other = fake_tv(FakeClient(mode="hdrGame", board="HE_DTV_W24G_AFABATAA"))
+        self.addCleanup(self.other.close)
+        self.names = []
+        self.home = Home({k: App(tv, UndoLog(Path(tmp.name) / k), recommend.load_profiles(), settle=0.3)
+                          for k, tv in (("tv1", self.tv), ("tv2", self.other))},
+                         {"tv2": "Bedroom"}, lambda tv, name: self.names.append((tv, name)))
+        self.server = serve(self.home, 0, address="127.0.0.1")
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.addCleanup(self.server.server_close)
         self.addCleanup(self.server.shutdown)
@@ -41,6 +46,40 @@ class ServerTest(unittest.TestCase):
         for path in ("/", "/icon.png", "/apple-touch-icon.png", "/apple-touch-icon-precomposed.png", "/manifest.json", "/api/schema"):
             self.assertEqual(self.call(path)[0], 200, path)
         self.assertEqual(self.call("/../tv.py")[0], 404)
+
+    def state(self, tv=None):
+        return json.loads(self.call("/api/state" + (f"?tv={tv}" if tv else ""))[1])
+
+    def test_two_tvs(self):
+        first, second = self.state(), self.state("tv2")
+        self.assertEqual((first["tv"], first["picture"]["pictureMode"], first["model"]["key"]), ("tv1", "filmMaker", "C2"))
+        self.assertEqual((second["tv"], second["picture"]["pictureMode"], second["model"]["key"]), ("tv2", "hdrGame", "C4"))
+        self.assertEqual([t["label"] for t in second["tvs"]], ["LG C2 (2022)", "Bedroom"])
+        self.assertEqual(self.call("/api/set", {"key": "sharpness", "value": 3, "tv": "tv2"})[0], 200)
+        self.assertEqual((self.state()["picture"]["sharpness"], self.state("tv2")["picture"]["sharpness"]), ("10", "3"))
+        self.call("/api/recommend/apply", {"tv": "tv2"})
+        self.assertEqual((self.state()["advice"]["undo"], self.state("tv2")["advice"]["undo"]), (False, True))
+
+    def test_a_tv_that_left_the_list(self):
+        self.assertEqual(self.state("tv9")["tv"], "tv1")
+        self.assertEqual(self.call("/api/set", {"key": "sharpness", "value": 3, "tv": "tv9"})[0], 400)
+
+    def test_a_tv_that_fails_keeps_the_list(self):
+        self.tv.state = lambda: 1 / 0
+        with self.assertLogs("tuner"):
+            state = self.state()
+        self.assertEqual((state["online"], len(state["tvs"])), (False, 2))
+        self.assertIn("zero", state["error"])
+
+    def test_names(self):
+        self.assertEqual(self.call("/api/name", {"name": "  Living   room ", "tv": "tv1"})[0], 200)
+        self.assertEqual([t["label"] for t in self.state()["tvs"]], ["Living room", "Bedroom"])
+        self.call("/api/name", {"name": "Bedroom", "tv": "tv1"})
+        self.assertEqual([t["label"] for t in self.state()["tvs"]], ["Bedroom", "Bedroom · 2"])
+        self.call("/api/name", {"name": " ", "tv": "tv1"})
+        self.assertEqual(self.names, [("tv1", "Living room"), ("tv1", "Bedroom"), ("tv1", None)])
+        for bad in ("x" * 41, None, 5):
+            self.assertEqual(self.call("/api/name", {"name": bad})[0], 400)
 
     def test_head_sends_no_body(self):
         req = urllib.request.Request(self.base + "/apple-touch-icon.png", method="HEAD")
@@ -73,7 +112,9 @@ class ServerTest(unittest.TestCase):
 
     def test_tv_off(self):
         self.tv.fake.on = self.tv.fake.connected = False
-        self.assertEqual(json.loads(self.call("/api/state")[1]), {"online": False})
+        self.assertFalse(self.state()["online"])
+        self.assertEqual(len(self.state()["tvs"]), 2)
+        self.assertTrue(self.state("tv2")["online"])
         self.assertEqual(self.call("/api/set", {"key": "sharpness", "value": 1})[0], 502)
 
     def test_allowed_host(self):

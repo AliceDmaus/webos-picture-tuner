@@ -25,16 +25,21 @@ class PyLGTVCmdError(Exception):
     """Named as the library's error: TV tells them apart by name, so it need not import the library."""
 
 
+class TryAgainLater(Exception):
+    """As the websockets library reports a connection the TV closed."""
+    __module__ = "websockets.exceptions"
+
+
 class FakeClient:
-    def __init__(self, mode="filmMaker", app="com.webos.app.hdmi3"):
+    def __init__(self, mode="filmMaker", app="com.webos.app.hdmi3", board="HE_DTV_W22O_AFABATAA"):
         self.on, self.power, self.connected, self.paired = True, "Active", False, True
         self.mode, self.current, self.sound = mode, app, "standard"
         self.values = {}
         self.refused = set()        # keys this "model" lacks
         self.ignored = set()        # keys the TV accepts but does not change
         self.hang = self.fail_next = False
-        self.connects = 0
-        self.board = "HE_DTV_W22O_AFABATAA"
+        self.connects = self.busy = 0  # busy: how many times to close the connection at once, as in standby
+        self.board = board
 
     def slot(self):
         return self.values.setdefault((self.current, self.mode), copy.copy(FACTORY))
@@ -52,6 +57,9 @@ class FakeClient:
 
     async def connect(self):
         self.connects += 1
+        if self.busy:
+            self.busy -= 1
+            raise TryAgainLater("received 1008 (policy violation) Try Again Later (EWS)")
         self.connected = True
 
     async def disconnect(self): self.connected = False

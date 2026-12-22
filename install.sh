@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Installs the page as a service on Linux (Raspberry Pi OS, Debian, Ubuntu and others with systemd).
-# Safe to run again. Usage: ./install.sh [--ip TV_ADDRESS] [--mac TV_MAC] [--no-service]
+# Safe to run again. Usage: ./install.sh [--ip TV_ADDRESS] [--mac TV_MAC] [--name NAME] [--all] [--no-service]
 set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")"
 DIR="$PWD"
@@ -10,9 +10,10 @@ setup_args=()
 service=yes
 while [ $# -gt 0 ]; do
   case "$1" in
-    --ip|--mac) setup_args+=("$1" "${2:?$1 needs a value}"); shift 2 ;;
+    --ip|--mac|--name) setup_args+=("$1" "${2:?$1 needs a value}"); shift 2 ;;
+    --all) setup_args+=("$1"); shift ;;
     --no-service) service=no; shift ;;
-    *) echo "usage: ./install.sh [--ip TV_ADDRESS] [--mac TV_MAC] [--no-service]"; exit 1 ;;
+    *) echo "usage: ./install.sh [--ip TV_ADDRESS] [--mac TV_MAC] [--name NAME] [--all] [--no-service]"; exit 1 ;;
   esac
 done
 if [ "$(id -u)" = 0 ] && [ -n "${SUDO_USER:-}" ]; then

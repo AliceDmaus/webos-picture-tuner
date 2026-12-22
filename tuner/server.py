@@ -4,6 +4,7 @@ import json
 import logging
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import parse_qs
 
 log = logging.getLogger("tuner")
 WEB = Path(__file__).resolve().parent / "web"
@@ -36,7 +37,7 @@ def allowed_host(header, extra=()):
         return "." not in host or host.endswith(HOME_NAMES) or host in extra
 
 
-def make_handler(app, hosts=()):
+def make_handler(home, hosts=()):
     class Handler(BaseHTTPRequestHandler):
         timeout = 30
 
@@ -61,14 +62,14 @@ def make_handler(app, hosts=()):
         def do_GET(self):
             if self.refuse_host():
                 return
-            path = self.path.split("?")[0]
+            path, _, query = self.path.partition("?")
             if path in FILES:
                 name, kind = FILES[path]
                 return self.reply(200, (WEB / name).read_bytes(), kind)
             if path == "/api/schema":
-                return self.reply(200, app.schema())
+                return self.reply(200, home.schema())
             if path == "/api/state":
-                return self.answer(app.state)
+                return self.answer(lambda: home.state(parse_qs(query).get("tv", [None])[0]))
             self.reply(404, {"ok": False, "error": "not found"})
 
         do_HEAD = do_GET
@@ -88,12 +89,14 @@ def make_handler(app, hosts=()):
                     raise ValueError
             except ValueError:
                 return self.reply(400, {"ok": False, "error": "bad request"})
+            tv = body.get("tv")
             calls = {
-                "/api/set": lambda: app.set(body.get("key"), body.get("value")),
-                "/api/model": lambda: app.set_model(body.get("model")),
-                "/api/action": lambda: app.action(body.get("action")),
-                "/api/recommend/apply": app.apply_advice,
-                "/api/recommend/undo": app.undo_advice,
+                "/api/set": lambda: home.app(tv).set(body.get("key"), body.get("value")),
+                "/api/model": lambda: home.app(tv).set_model(body.get("model")),
+                "/api/name": lambda: home.set_name(tv, body.get("name")),
+                "/api/action": lambda: home.app(tv).action(body.get("action")),
+                "/api/recommend/apply": lambda: home.app(tv).apply_advice(),
+                "/api/recommend/undo": lambda: home.app(tv).undo_advice(),
             }
             if self.path not in calls:
                 return self.reply(404, {"ok": False, "error": "not found"})
@@ -116,7 +119,7 @@ def make_handler(app, hosts=()):
     return Handler
 
 
-def serve(app, port, hosts=(), address="0.0.0.0"):
-    server = ThreadingHTTPServer((address, port), make_handler(app, hosts))
+def serve(home, port, hosts=(), address="0.0.0.0"):
+    server = ThreadingHTTPServer((address, port), make_handler(home, hosts))
     server.daemon_threads = True
     return server

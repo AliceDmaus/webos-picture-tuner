@@ -74,6 +74,11 @@ class TVTest(unittest.TestCase):
         picture = self.tv.picture()
         self.assertEqual((picture["truMotionMode"], picture["sharpness"]), ("off", "0"))
 
+    def test_standby_is_off_not_an_error(self):
+        self.tv.fake.busy = 1
+        self.assertEqual(self.tv.state(), {"online": False})
+        self.assertTrue(self.tv.state()["online"])
+
     def test_about_without_permission_to_read_the_model(self):
         self.assertEqual(self.tv.about(), {"model": "DEMO", "modelName": None, "board": "HE_DTV_W22O_AFABATAA",
                                            "firmware": "0.0"})

@@ -26,6 +26,12 @@ class NotPaired(Exception):
     pass
 
 
+def closed_by_tv(error):
+    """Whether the TV itself ended the connection. In standby, and after too many connections in a row, it accepts one
+    and closes it at once with "Try Again Later (EWS)"."""
+    return type(error).__module__.startswith("websockets")
+
+
 async def port_open(ip, timeout=REACH_TIMEOUT):
     try:
         _, writer = await asyncio.wait_for(asyncio.open_connection(ip, TV_PORT), timeout)
@@ -96,6 +102,11 @@ class TV:
             except (OSError, asyncio.TimeoutError) as e:
                 await self._drop()
                 raise Offline(f"could not connect to the TV: {e or 'timed out'}") from None
+            except Exception as e:
+                if not closed_by_tv(e):
+                    raise
+                await self._drop()
+                raise Offline("the TV is in standby or busy") from None
             self._stay()
             return self._client
 
@@ -124,7 +135,7 @@ class TV:
             except (OSError, asyncio.TimeoutError, asyncio.CancelledError):
                 pass
             except Exception as e:
-                if not type(e).__module__.startswith("websockets") and client.is_connected():
+                if not closed_by_tv(e) and client.is_connected():
                     raise
             await self._drop()
             if last:

@@ -1,17 +1,20 @@
 """First run: find the TV, ask it for permission, save its address. No questions, so a script can run it."""
 import asyncio
+import ipaddress
 import re
 import socket
+import ssl
 import subprocess
 import time
 from pathlib import Path
 
 from . import config
-from .tv import TV, NotPaired, Offline, port_open, real_client
+from .tv import TV, TV_PORT, NotPaired, Offline, closed_by_tv, port_open, real_client
 
 SEARCH = "\r\n".join(["M-SEARCH * HTTP/1.1", "HOST: 239.255.255.250:1900", 'MAN: "ssdp:discover"', "MX: 2",
                       "ST: urn:lge-com:service:webos-second-screen:1", "", ""]).encode()
 PAIR_SECONDS = 90
+BUSY_RETRIES, BUSY_PAUSE = 4, 15  # the pause is long on purpose: asking often makes a busy TV refuse for longer
 
 
 def discover(seconds=4):
@@ -33,6 +36,51 @@ def discover(seconds=4):
             if b"webos-second-screen" in data:
                 found.add(ip)
     return sorted(found)
+
+
+def own_address():
+    """This computer's address in the home network. Nothing is sent: connecting a UDP socket only picks a route."""
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        try:
+            s.connect(("192.0.2.1", 9))
+            return s.getsockname()[0]
+        except OSError:
+            return None
+
+
+async def is_lg(ip, port=TV_PORT):
+    """Whether an LG TV answers there: its certificate names LG Electronics. Other programs use this port too."""
+    context = ssl.create_default_context()
+    context.check_hostname, context.verify_mode = False, ssl.CERT_NONE  # the TV signs its own; it is only read here
+    for _ in range(2):  # a TV sometimes leaves the first connection without an answer
+        try:
+            _, writer = await asyncio.wait_for(asyncio.open_connection(ip, port, ssl=context), 4)
+        except asyncio.TimeoutError:
+            continue
+        except OSError:
+            return False
+        certificate = writer.get_extra_info("ssl_object").getpeercert(binary_form=True)
+        writer.close()
+        return b"LG Electronics" in (certificate or b"")
+    return False
+
+
+async def scan(address, answers=port_open, lg=is_lg):
+    """LG TVs among the 254 addresses that share the first three numbers with this computer's."""
+    network = ipaddress.ip_network(f"{address}/24", strict=False)
+    ips = [str(ip) for ip in network.hosts() if str(ip) != address]
+    there = await asyncio.gather(*(answers(ip) for ip in ips))
+    ips = [ip for ip, yes in zip(ips, there) if yes]
+    return [ip for ip, yes in zip(ips, await asyncio.gather(*map(lg, ips))) if yes]
+
+
+def find():
+    """The quick search first. On many Wi-Fi networks it never reaches the TV, so then every address is tried."""
+    found = discover()
+    if found:
+        return found
+    address = own_address()
+    return asyncio.run(scan(address)) if address else []
 
 
 def mac_from_table(text, ip):
@@ -62,7 +110,17 @@ async def pair(ip, key_file, make_client=real_client):
     client = await make_client(ip, key_file)
     if not client.is_registered():
         print(f"\n>>> Look at the TV and press ACCEPT with the remote. Waiting {PAIR_SECONDS} seconds.\n", flush=True)
-    await asyncio.wait_for(client.connect(), PAIR_SECONDS)
+    for attempt in range(BUSY_RETRIES + 1):
+        try:
+            await asyncio.wait_for(client.connect(), PAIR_SECONDS)
+            break
+        except Exception as e:
+            if not closed_by_tv(e):
+                raise
+            if attempt == BUSY_RETRIES:
+                raise RuntimeError("it is in standby or busy. Turn it on, wait two minutes") from None
+            print(f"The TV is in standby or busy. Trying again in {BUSY_PAUSE} seconds…", flush=True)
+            await asyncio.sleep(BUSY_PAUSE)
     try:
         if not client.is_registered():
             raise RuntimeError("no key received")
@@ -71,20 +129,29 @@ async def pair(ip, key_file, make_client=real_client):
         await client.disconnect()
 
 
-def setup(ip=None, mac=None, search=discover, mac_of=find_mac, make_client=real_client, answers=port_open):
+def setup(ip=None, mac=None, name=None, every=False, search=find, mac_of=find_mac, make_client=real_client,
+          answers=port_open):
     """Returns the exit code: 0 done, 2 when the person has to do something and run it again."""
-    if not ip:
-        print("Looking for LG TVs on the network…", flush=True)
-        found = search()
-        if not found:
-            print("No TV found. Turn it on, connect it to the same network and try again, or give its address:\n"
-                  f"  {config.COMMAND} setup --ip 192.168.1.50\n"
-                  "The address is on the TV under Settings > Network.")
-            return 2
-        if len(found) > 1:
-            print("Several TVs found: " + ", ".join(found) + f"\nChoose one: {config.COMMAND} setup --ip {found[0]}")
-            return 2
-        ip = found[0]
+    if ip:
+        return add(ip, mac, name, mac_of, make_client, answers)
+    print("Looking for LG TVs on the network…", flush=True)
+    found = search()
+    if not found:
+        print("No TV found. Turn it on, connect it to the same network and try again, or give its address:\n"
+              f"  {config.COMMAND} setup --ip 192.168.1.50\n"
+              "The address is on the TV under Settings > Network.")
+        return 2
+    if len(found) > 1 and not every:
+        print("Several TVs found: " + ", ".join(found) + f"\nOne of them:  {config.COMMAND} setup --ip {found[0]}\n"
+              f"All of them:  {config.COMMAND} setup --all")
+        return 2
+    if len(found) > 1:
+        mac = name = None  # those belong to one TV
+    return max(add(address, mac, name, mac_of, make_client, answers) for address in found)
+
+
+def add(ip, mac, name, mac_of, make_client, answers):
+    """Pairs with one TV and saves it, next to those that are there already."""
     ip, mac = config.clean_ip(ip), config.clean_mac(mac) if mac else None
     print(f"TV: {ip}", flush=True)
     if not asyncio.run(answers(ip)):
@@ -103,20 +170,40 @@ def setup(ip=None, mac=None, search=discover, mac_of=find_mac, make_client=real_
     if key_file.exists():
         key_file.chmod(0o600)  # whoever has this file can control the TV
     mac = mac or mac_of(ip)
-    path = config.save(ip=ip, mac=mac)
+    path, new = config.save_tv(ip, mac, name)
     print(f"Paired with {info['model']}. Saved to {path}.")
     if not mac:
         print("Its MAC address was not found, so the page cannot turn the TV on. To add it:\n"
               f"  {config.COMMAND} setup --ip {ip} --mac AA:BB:CC:DD:EE:FF")
+    tvs = config.load()["tvs"]
+    if new and len(tvs) > 1:
+        print(f"The page now has {len(tvs)} TVs: " + ", ".join(tv["name"] or tv["ip"] for tv in tvs)
+              + f".\nIf one of them is an old address of the same TV: {config.COMMAND} remove ADDRESS")
     return 0
 
 
-def check(tv=None):
-    """Prints what works. Exit code 0 when the settings were read, 1 when the TV is off or refuses."""
-    if tv is None:
-        settings = config.load()
-        tv = TV(settings["ip"], settings["mac"], config.data_dir() / "keys.sqlite")
-        print(f"address:  {settings['ip']}\nturn on:  {'yes, by ' + settings['mac'] if settings['mac'] else 'no MAC'}")
+def remove(ip):
+    ip = config.clean_ip(ip)
+    if not config.remove_tv(ip):
+        print(f"There is no TV with the address {ip} in the list.")
+        return 2
+    print(f"Removed {ip}. Restart the page to see it.")
+    return 0
+
+
+def check(tvs=None):
+    """Prints what works. Exit code 0 when the settings of every TV were read, 1 when one is off or refuses."""
+    if tvs is None:
+        tvs = []
+        for one in config.load()["tvs"]:
+            tvs.append((one, TV(one["ip"], one["mac"], config.data_dir() / "keys.sqlite")))
+    return max(check_one(one, tv) for one, tv in tvs)
+
+
+def check_one(one, tv):
+    if one.get("name"):
+        print(f"name:     {one['name']}")
+    print(f"address:  {one['ip']}\nturn on:  {'yes, by ' + one['mac'] if one['mac'] else 'no MAC'}")
     try:
         started = time.monotonic()
         state = tv.state()

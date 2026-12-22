@@ -12,6 +12,7 @@ is always on, and talks to the TV directly: no cloud, no account.
   says so in small grey text. One tap applies the guide, one tap puts everything back. Covers LG OLEDs from 2019 to 2026.
 - **Your settings win.** The page never applies the guide by itself. Switching modes brings back whatever you had there.
 - **Screen off** while the sound keeps playing. Power on and off.
+- **Several TVs at home:** choose one from the list at the top.
 - English and Russian. Add it to your home screen and it opens like an app.
 
 ## Does it work with my TV?
@@ -84,12 +85,22 @@ python3 -m venv .venv
 To look around without a TV: `python -m tuner --demo`.
 </details>
 
+## Several TVs
+
+Turn them all on and run `./install.sh --all`, then press Accept on each one. To add a TV later:
+`./install.sh --ip 192.168.1.51 --name "Bedroom"`. The page then has a list of TVs at the top, and every phone or computer
+remembers the one it chose. You can rename a TV at the bottom of the page.
+
+In Docker: `docker compose run --rm tuner setup --all`, then `docker compose restart`. To forget a TV, run
+`.venv/bin/python -m tuner remove 192.168.1.51` and restart the service.
+
 ## When something does not work
 
 | Problem | What to do |
 |---|---|
-| The TV is not found | Turn it on. Then give its address (Settings > Network on the TV): `./install.sh --ip 192.168.1.50` |
+| The TV is not found | Turn it on: in standby it does not answer. Then give its address (Settings > Network on the TV): `./install.sh --ip 192.168.1.50` |
 | The page cannot turn the TV on | Allow turning on over the network in the TV's settings (its name differs by model: “Turn on via Wi-Fi”, “Mobile TV On”). If the TV uses a cable, run setup while it is on the cable |
+| “The TV is in standby or busy” | Turn it on with the remote and wait a few minutes: a TV that got many requests refuses new ones for a while |
 | It worked and then stopped | The TV's address may have changed. Reserve it in your router, then run `./install.sh --ip NEW_ADDRESS` |
 | “unknown host name” | You open the page by your own domain. Add it to `data/config.json`: `"hosts": ["tv.example.com"]` |
 | Port 8080 is taken | Add `"port": 8090` to `data/config.json` and restart the service |

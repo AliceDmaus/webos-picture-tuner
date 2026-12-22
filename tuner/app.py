@@ -8,6 +8,7 @@ from .tv import Offline, input_key
 
 log = logging.getLogger("tuner")
 
+MAX_NAME = 40
 NO_MODEL = "none"   # the person's TV is not in the list: no advice
 SETTLE_SECONDS = 4  # a written setting can take a moment to show up when read back
 
@@ -51,10 +52,11 @@ class App:
 
     def state(self):
         s = self.tv.state()
+        if s["online"]:
+            self._identify()
+        s["model"] = {"key": self.model, "sure": self.sure}
         if not s["online"]:
             return s
-        self._identify()
-        s["model"] = {"key": self.model, "sure": self.sure}
         s["options"], s["pictureModes"] = schema.for_model(self.profile)
         picture = s.get("picture")
         if picture and s.get("now"):
@@ -136,4 +138,51 @@ class App:
         return {}
 
 
-__all__ = ["App", "Offline"]
+class Home:
+    """The TVs of this home; the page shows one at a time. Without an id it is the first."""
+
+    def __init__(self, apps, names=None, save_name=lambda tv, name: None):
+        self.apps, self._names, self._save_name = apps, dict(names or {}), save_name
+
+    def id(self, tv):
+        if tv and tv not in self.apps:
+            raise ValueError("this TV is not in the list any more; reload the page")
+        return tv or next(iter(self.apps))
+
+    def app(self, tv):
+        return self.apps[self.id(tv)]
+
+    def schema(self):
+        return next(iter(self.apps.values())).schema()
+
+    def tvs(self):
+        """What to call each: the name the person gave it, or its model. The same name twice gets a number."""
+        labels, seen = [], {}
+        for tv, app in self.apps.items():
+            label = self._names.get(tv) or (app.profile["name"] if app.profile else "LG TV")
+            seen[label] = seen.get(label, 0) + 1
+            labels.append({"id": tv, "name": self._names.get(tv),
+                           "label": label if seen[label] == 1 else f"{label} · {seen[label]}"})
+        return labels
+
+    def state(self, tv):
+        """One TV's state with the list of all. A TV that fails, or is not in the list any more, must not take the list
+        away: it is how the person gets to another one."""
+        tv = tv if tv in self.apps else self.id(None)
+        try:
+            state = self.apps[tv].state()
+        except Exception as e:
+            log.warning("state of %s: %r", tv, e)
+            state = {"online": False, "error": str(e) or type(e).__name__}
+        return {**state, "tv": tv, "tvs": self.tvs()}
+
+    def set_name(self, tv, name):
+        if not isinstance(name, str) or len(name.strip()) > MAX_NAME:
+            raise ValueError(f"a name is text of at most {MAX_NAME} characters")
+        tv, name = self.id(tv), " ".join(name.split()) or None
+        self._save_name(tv, name)
+        self._names[tv] = name
+        return {}
+
+
+__all__ = ["App", "Home", "Offline"]
