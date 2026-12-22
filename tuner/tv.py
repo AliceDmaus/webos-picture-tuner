@@ -52,9 +52,20 @@ def wake(mac):
             s.sendto(packet, ("255.255.255.255", 9))
 
 
+def unsigned(manifest):
+    """The library's list of permissions without its signature. Newer firmware refuses that signature ("403 Pairing
+    rejected: blacklisted certificate detected") before it shows a request. Without it, the person's Accept grants the
+    permissions, so those that stood in the signed part have to move to the ordinary list."""
+    rest = {k: v for k, v in manifest.items() if k not in ("signed", "signatures")}
+    signed = manifest.get("signed", {}).get("permissions", [])
+    return {**rest, "permissions": list(dict.fromkeys([*manifest["permissions"], *signed]))}
+
+
 async def real_client(ip, key_file):
     from bscpylgtv import WebOsClient
-    return await WebOsClient.create(ip, key_file_path=str(key_file), states=[], connect_retry_attempts=2)
+    client = await WebOsClient.create(ip, key_file_path=str(key_file), states=[], connect_retry_attempts=2)
+    client.manifest = unsigned(client.manifest)
+    return client
 
 
 class TV:
@@ -176,17 +187,19 @@ class TV:
 
     @staticmethod
     async def _about(client):
-        """The model and firmware. Some TVs do not let a paired program read the model."""
-        software = await client.get_software_info()
-        try:
-            model = (await client.get_system_info()).get("modelName")
-        except Exception as e:
-            if type(e).__name__ != "PyLGTVCmdError":
-                raise
-            model = None
+        """The model and firmware. Some TVs do not let a paired program read one or the other."""
+        async def allowed(request):
+            try:
+                return await request
+            except Exception as e:
+                if type(e).__name__ != "PyLGTVCmdError":
+                    raise
+                return {}
+        software = await allowed(client.get_software_info())
+        model = (await allowed(client.get_system_info())).get("modelName")
         return {"model": model or software.get("product_name") or "LG TV", "modelName": model,
                 "board": software.get("model_name"),
-                "firmware": f'{software.get("major_ver")}.{software.get("minor_ver")}'}
+                "firmware": f'{software["major_ver"]}.{software.get("minor_ver")}' if "major_ver" in software else None}
 
     async def _state(self, client):
         power = (await client.get_power_state()).get("state")

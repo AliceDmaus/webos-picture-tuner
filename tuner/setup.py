@@ -213,7 +213,7 @@ def check_one(one, tv):
         took = time.monotonic() - started
         info = tv.about()
         picture = state.get("picture") or {}
-        print(f"TV:       {info['model']}, firmware {info['firmware']}\n"
+        print(f"TV:       {info['model']}, firmware {info['firmware'] or 'unknown'}\n"
               f"picture:  {len(picture)} settings read in {took:.1f} s, mode {picture.get('pictureMode')}")
         if state.get("error"):
             print("problem:  " + state["error"])

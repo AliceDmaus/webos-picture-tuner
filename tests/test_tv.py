@@ -1,8 +1,9 @@
+import tempfile
 import time
 import unittest
 
 from tuner import tv as tvmod
-from tuner.fake_tv import FakeClient, fake_tv
+from tuner.fake_tv import FakeClient, PyLGTVCmdError, fake_tv
 from tuner.tv import NotPaired, Offline, describe, input_key
 
 
@@ -82,6 +83,22 @@ class TVTest(unittest.TestCase):
     def test_about_without_permission_to_read_the_model(self):
         self.assertEqual(self.tv.about(), {"model": "DEMO", "modelName": None, "board": "HE_DTV_W22O_AFABATAA",
                                            "firmware": "0.0"})
+
+    def test_about_without_permission_to_read_the_firmware(self):
+        async def refused(): raise PyLGTVCmdError("401 insufficient permissions")
+        async def system(): return {"modelName": "OLED65G39LA"}
+        self.tv.fake.get_software_info, self.tv.fake.get_system_info = refused, system
+        self.assertEqual(self.tv.about(), {"model": "OLED65G39LA", "modelName": "OLED65G39LA", "board": None,
+                                           "firmware": None})
+
+    def test_pairing_sends_no_signature_and_keeps_every_permission(self):
+        from bscpylgtv.manifest import MANIFEST
+        with tempfile.TemporaryDirectory() as folder:
+            client = self.tv.run(tvmod.real_client("192.0.2.1", folder + "/keys.sqlite"))
+        sent = client.registration_msg()["payload"]["manifest"]
+        self.assertFalse({"signed", "signatures"} & set(sent))
+        self.assertEqual(set(sent["permissions"]), {*MANIFEST["permissions"], *MANIFEST["signed"]["permissions"]})
+        self.assertIn("signed", MANIFEST)  # the library's own copy stays as it was
 
     def test_turn_off(self):
         self.tv.turn_off()
