@@ -77,15 +77,17 @@ async def connect_new(client, ip):
     """Connects for pairing: with the signature first, as the library does, and without it when that fails. The library
     does not say why the TV refused, so a person who declines sees the request a second time. Which way worked is kept
     next to the key, so that the TV gets the same list of permissions on every later connection."""
-    new = not client.is_registered()
+    may_retry = not client.is_registered() and "signed" in client.manifest
     try:
         await client.connect()
     except Exception as e:
-        if type(e).__name__ != "PyLGTVPairException" or not new:
+        if type(e).__name__ != "PyLGTVPairException" or not may_retry:
             raise
         await client.disconnect()  # the first connection may still be closing; a new one would get its error again
         client.manifest = unsigned(client.manifest)
         await client.connect()
+    # Not only after a refusal in this call: the TV may have been busy in between, and then this is the next call.
+    if "signed" not in client.manifest:
         await client.storage.set_key(_unsigned_mark(ip), True)
 
 
