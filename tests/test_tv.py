@@ -91,14 +91,58 @@ class TVTest(unittest.TestCase):
         self.assertEqual(self.tv.about(), {"model": "OLED65G39LA", "modelName": "OLED65G39LA", "board": None,
                                            "firmware": None})
 
-    def test_pairing_sends_no_signature_and_keeps_every_permission(self):
-        from bscpylgtv.manifest import MANIFEST
+    def test_about_does_not_hide_another_error(self):
+        async def failed(): raise PyLGTVCmdError("500 Application error")
+        self.tv.fake.get_software_info = failed
+        with self.assertRaises(PyLGTVCmdError):
+            self.tv.about()
+
+    def pair(self, refuses, key=None):
+        """Pairs the library's client with a pretend TV; returns the manifests it sent and those of the next start."""
+        class PyLGTVPairException(Exception):
+            pass
+        sent = []
+
+        async def go(path):
+            client = await tvmod.real_client("192.0.2.1", path)
+            client.client_key = key
+
+            async def connect():
+                sent.append(client.registration_msg()["payload"]["manifest"])
+                if refuses(sent[-1]):
+                    raise PyLGTVPairException("Unable to pair")
+                client.client_key = "key"
+            client.connect = connect
+            try:
+                await tvmod.connect_new(client, "192.0.2.1")
+            except PyLGTVPairException:
+                pass
+            return (await tvmod.real_client("192.0.2.1", path)).manifest
         with tempfile.TemporaryDirectory() as folder:
-            client = self.tv.run(tvmod.real_client("192.0.2.1", folder + "/keys.sqlite"))
-        sent = client.registration_msg()["payload"]["manifest"]
-        self.assertFalse({"signed", "signatures"} & set(sent))
-        self.assertEqual(set(sent["permissions"]), {*MANIFEST["permissions"], *MANIFEST["signed"]["permissions"]})
+            return sent, self.tv.run(go(folder + "/keys.sqlite"))
+
+    def test_pairing_keeps_the_signature_where_the_tv_takes_it(self):
+        sent, later = self.pair(lambda manifest: False)
+        self.assertEqual(["signed" in m for m in sent], [True])
+        self.assertIn("signed", later)
+
+    def test_pairing_without_the_signature_after_a_refusal(self):
+        from bscpylgtv.manifest import MANIFEST
+        sent, later = self.pair(lambda manifest: "signed" in manifest)
+        self.assertEqual(["signed" in m for m in sent], [True, False])
+        self.assertFalse({"signed", "signatures"} & set(sent[1]))
+        self.assertEqual(set(sent[1]["permissions"]), {*MANIFEST["permissions"], *MANIFEST["signed"]["permissions"]})
+        self.assertEqual(later, sent[1])
         self.assertIn("signed", MANIFEST)  # the library's own copy stays as it was
+
+    def test_a_declined_request_leaves_no_mark(self):
+        sent, later = self.pair(lambda manifest: True)
+        self.assertEqual(len(sent), 2)
+        self.assertIn("signed", later)
+
+    def test_a_paired_tv_is_never_asked_without_the_signature(self):
+        sent, later = self.pair(lambda manifest: True, key="key")
+        self.assertEqual(["signed" in m for m in sent], [True])
 
     def test_turn_off(self):
         self.tv.turn_off()

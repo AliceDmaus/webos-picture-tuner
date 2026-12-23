@@ -64,8 +64,29 @@ def unsigned(manifest):
 async def real_client(ip, key_file):
     from bscpylgtv import WebOsClient
     client = await WebOsClient.create(ip, key_file_path=str(key_file), states=[], connect_retry_attempts=2)
-    client.manifest = unsigned(client.manifest)
+    if await client.storage.get_key(_unsigned_mark(ip)):
+        client.manifest = unsigned(client.manifest)
     return client
+
+
+def _unsigned_mark(ip):
+    return f"{ip} unsigned"
+
+
+async def connect_new(client, ip):
+    """Connects for pairing: with the signature first, as the library does, and without it when that fails. The library
+    does not say why the TV refused, so a person who declines sees the request a second time. Which way worked is kept
+    next to the key, so that the TV gets the same list of permissions on every later connection."""
+    new = not client.is_registered()
+    try:
+        await client.connect()
+    except Exception as e:
+        if type(e).__name__ != "PyLGTVPairException" or not new:
+            raise
+        await client.disconnect()  # the first connection may still be closing; a new one would get its error again
+        client.manifest = unsigned(client.manifest)
+        await client.connect()
+        await client.storage.set_key(_unsigned_mark(ip), True)
 
 
 class TV:
@@ -187,16 +208,20 @@ class TV:
 
     @staticmethod
     async def _about(client):
-        """The model and firmware. Some TVs do not let a paired program read one or the other."""
-        async def allowed(request):
-            try:
-                return await request
-            except Exception as e:
-                if type(e).__name__ != "PyLGTVCmdError":
-                    raise
-                return {}
-        software = await allowed(client.get_software_info())
-        model = (await allowed(client.get_system_info())).get("modelName")
+        """The model and firmware. Some TVs do not let a paired program read one or the other. Only that refusal counts
+        for the firmware: after another error App asks again."""
+        try:
+            software = await client.get_software_info()
+        except Exception as e:
+            if type(e).__name__ != "PyLGTVCmdError" or "insufficient permissions" not in str(e):
+                raise
+            software = {}
+        try:
+            model = (await client.get_system_info()).get("modelName")
+        except Exception as e:
+            if type(e).__name__ != "PyLGTVCmdError":
+                raise
+            model = None
         return {"model": model or software.get("product_name") or "LG TV", "modelName": model,
                 "board": software.get("model_name"),
                 "firmware": f'{software["major_ver"]}.{software.get("minor_ver")}' if "major_ver" in software else None}
